@@ -6,7 +6,7 @@ A native Android alarm app built with Kotlin and Jetpack Compose (Material 3).
 
 Grab the latest signed APK from the releases page:
 
-**[Releases → alarm-v1.1.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
+**[Releases → alarm-v1.2.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
 
 Install it on any Android 8.0+ (API 26) device — Android will ask you to allow
 installing from unknown sources the first time.
@@ -40,6 +40,12 @@ installing from unknown sources the first time.
   pure-black dark option for OLED screens. Pick yours in **Settings** (gear icon):
   theme mode System/Light/Dark, a palette gallery with live previews, and rows for
   permissions and About. The ring and QR scanner screens follow the chosen palette.
+- **Custom color (v1.2)**: pick any hue and saturation with two sliders (rainbow track +
+  live swatch preview); secondary/tertiary colors are derived automatically by hue
+  rotation, so the entire theme — light, dark, pure-black, gradients, ring and scanner
+  screens — rebuilds from your seed color.
+- **Font selector (v1.2)**: System, Maple Mono, Serif or Mono, applied app-wide with a
+  live sample preview in Settings.
 
 ## Tech
 
@@ -73,5 +79,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`.
 
 The in-app **Setup & permissions** screen guides the user through each one.
+
+## Font license
+
+The bundled **Maple Mono** typeface (Regular/Medium/Bold, TTF AutoHint build) is ©
+subframe7536, licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+The other selectable fonts are system fonts.
 
 See `PROGRESS.md` for the milestone log and the screenshot index in `screenshots/`.

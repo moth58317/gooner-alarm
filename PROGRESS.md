@@ -1,9 +1,9 @@
 # Alarm App — Progress Log
 
 Native Android alarm app (`com.gooner.alarm`), Kotlin + Jetpack Compose (Material 3),
-minSdk 26, target/compileSdk 35. All milestones **M0–M7 complete**.
-Published: **https://github.com/moth58317/gooner-alarm** (public), releases `v1.0` and
-`v1.1` with signed APKs. CI workflow `.github/workflows/release.yml` builds+attaches the
+minSdk 26, target/compileSdk 35. All milestones **M0–M8 complete**.
+Published: **https://github.com/moth58317/gooner-alarm** (public), releases `v1.0`–`v1.2`
+with signed APKs. CI workflow `.github/workflows/release.yml` builds+attaches the
 APK on any `v*` tag.
 
 ## Milestones
@@ -18,6 +18,7 @@ APK on any `v*` tag.
 | M5 | QR dismissal: generated QR dialog, CameraX+ZXing scanner, gallery fallback, Off/Any/My-code modes | ✅ done, verified |
 | M6 | Reliability: reboot reschedule, permissions screen, 1,000-alarm stress, final APK | ✅ done, verified |
 | M7 | Theme system: 8 palettes × light/dark/pure-black, Settings screen (mode + gallery + toggles) | ✅ done, verified (v1.1) |
+| M8 | Custom seed color (hue+saturation sliders, derived secondary/tertiary) + app font selector incl. bundled Maple Mono | ✅ done (v1.2) |
 
 ## Key architecture decisions
 
@@ -47,6 +48,15 @@ APK on any `v*` tag.
   scheme; Ring/QrScanner force dark. Settings screen offers System/Light/Dark segmented
   control, a palette gallery with hero-gradient phone previews, and the pure-black
   toggle. `VioletAccent` remains only as the Lavender accent.
+- **Custom seed + fonts (v1.2):** `AlarmPalette.CUSTOM` computes its seeds at runtime via
+  `customSeedSet()` — hue rotations of +120°/+210° from the stored seed (`ThemeStore.customSeed`,
+  persisted as `custom_seed` Int in SharedPreferences). All palette members expose computed
+  getters, so every consumer (`HomeScreen`, `RingScreen`, scanner, editor) works unchanged.
+  HSL helpers `colorToHsl`/`hslColor` power the Settings sliders. `AppFont` enum
+  (SYSTEM/MAPLE_MONO/SERIF/MONO, key `font`) drives `AlarmTheme`; Maple Mono ships as TTF
+  AutoHint Regular/Medium/Bold (~1.05 MB) in `res/font/` — © subframe7536, SIL OFL 1.1
+  (attribution in README). Settings shows a Custom color card (rainbow hue slider +
+  saturation slider + live swatch preview) and a font row with sample preview.
 - **Debug seeding** (debug builds only): `MainActivity` extras `seed_demo`, `seed_many`
   (int), `debug_reset`, `debug_start` (minute-of-day), `debug_sched fixed|window`,
   `debug_end`, `debug_interval`, `debug_days`, `debug_qr off|any|generated`,

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
@@ -36,12 +37,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,8 +60,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gooner.alarm.BuildConfig
 import com.gooner.alarm.ui.theme.AlarmPalette
+import com.gooner.alarm.ui.theme.AppFont
 import com.gooner.alarm.ui.theme.ThemeMode
 import com.gooner.alarm.ui.theme.ThemeStore
+import com.gooner.alarm.ui.theme.colorToHsl
+import com.gooner.alarm.ui.theme.customSeedSet
+import com.gooner.alarm.ui.theme.hslColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +76,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val palette = ThemeStore.palette.value
     val mode = ThemeStore.mode.value
+    val font = ThemeStore.font.value
 
     BackHandler(onBack = onBack)
 
@@ -197,11 +208,53 @@ fun SettingsScreen(
                     end = 4.dp, top = 4.dp, bottom = 8.dp
                 )
             ) {
-                items(AlarmPalette.entries.toList()) { option ->
+                items(AlarmPalette.entries.filter { it != AlarmPalette.CUSTOM }) { option ->
                     ThemeGalleryCard(
                         palette = option,
                         selected = palette == option,
                         onClick = { ThemeStore.setPalette(context, option) }
+                    )
+                }
+            }
+
+            CustomColorCard()
+
+            SectionLabel("Font")
+            Text(
+                text = "Choose the typeface used across the app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val options = AppFont.entries.toList()
+                        options.forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = font == option,
+                                onClick = { ThemeStore.setFont(context, option) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index, count = options.size
+                                )
+                            ) {
+                                Text(
+                                    text = option.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "07:30 — The quick brown fox jumps.",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -400,4 +453,101 @@ private fun Dot(color: Color) {
             .clip(CircleShape)
             .background(color)
     )
+}
+
+/** Custom palette card: hue + saturation sliders over a rainbow track, live preview. */
+@Composable
+private fun CustomColorCard() {
+    val context = LocalContext.current
+    val seed = ThemeStore.customSeed.value
+    val hsl = colorToHsl(seed)
+    var hue by remember { mutableFloatStateOf(hsl[0]) }
+    var saturation by remember { mutableFloatStateOf(hsl[1]) }
+
+    fun apply(h: Float, s: Float) {
+        val color = hslColor(h, s, 0.72f)
+        ThemeStore.setCustomSeed(context, color)
+        ThemeStore.setPalette(context, AlarmPalette.CUSTOM)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (ThemeStore.palette.value == AlarmPalette.CUSTOM) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Colorize,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Custom color",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Pick any hue and saturation; the whole theme derives from it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val seeds = customSeedSet(hslColor(hue, saturation, 0.72f))
+                    seeds.forEach { Dot(it) }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(7.dp))
+            ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFFFF0000), Color(0xFFFF9900), Color(0xFFFFEE00),
+                                Color(0xFF66DD00), Color(0xFF00CC99), Color(0xFF0099FF),
+                                Color(0xFF6633FF), Color(0xFFCC00CC), Color(0xFFFF0000)
+                            )
+                        )
+                    )
+                }
+            }
+            Slider(
+                value = hue,
+                onValueChange = {
+                    hue = it
+                    apply(it, saturation)
+                },
+                valueRange = 0f..360f,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Saturation",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Slider(
+                value = saturation,
+                onValueChange = {
+                    saturation = it
+                    apply(hue, it)
+                },
+                valueRange = 0.15f..1f,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
