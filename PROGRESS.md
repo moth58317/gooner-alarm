@@ -1,9 +1,10 @@
 # Alarm App — Progress Log
 
 Native Android alarm app (`com.gooner.alarm`), Kotlin + Jetpack Compose (Material 3),
-minSdk 26, target/compileSdk 35. All milestones **M0–M6 complete**.
-Published: **https://github.com/moth58317/gooner-alarm** (public), release `v1.0` with the
-signed APK. CI workflow `.github/workflows/release.yml` builds+attaches the APK on any `v*` tag.
+minSdk 26, target/compileSdk 35. All milestones **M0–M7 complete**.
+Published: **https://github.com/moth58317/gooner-alarm** (public), releases `v1.0` and
+`v1.1` with signed APKs. CI workflow `.github/workflows/release.yml` builds+attaches the
+APK on any `v*` tag.
 
 ## Milestones
 
@@ -16,6 +17,7 @@ signed APK. CI workflow `.github/workflows/release.yml` builds+attaches the APK 
 | M4 | Ringing stack: `RingService` (FGS), `RingActivity` (full-screen over lock screen), `AlarmPlayer`, notification actions | ✅ done, verified |
 | M5 | QR dismissal: generated QR dialog, CameraX+ZXing scanner, gallery fallback, Off/Any/My-code modes | ✅ done, verified |
 | M6 | Reliability: reboot reschedule, permissions screen, 1,000-alarm stress, final APK | ✅ done, verified |
+| M7 | Theme system: 8 palettes × light/dark/pure-black, Settings screen (mode + gallery + toggles) | ✅ done, verified (v1.1) |
 
 ## Key architecture decisions
 
@@ -36,11 +38,15 @@ signed APK. CI workflow `.github/workflows/release.yml` builds+attaches the APK 
   exportable PNG (`ALARM-DISMISS:<uuid>`). Any QR mode accepts any standard QR; My code
   validates the token; wrong codes show a banner and the ring continues.
 - **Data model:** Room DB, `daysMask=0` → Once, bits 0..6 → Mon..Sun.
-- **Theme:** Material 3 violet/purple palette (`VioletStart/VioletEnd/VioletAccent` in
-  `ui/theme/Color.kt`). Light = lavender paper + violet; dark = deep violet night
-  (`#14101F`) + periwinkle primary (`#D0BCFF`). Follows the system dark-mode setting.
-  All hardcoded gradients (Ring/Home/Editor/Scanner screens) and the QR dialog use
-  `MaterialTheme.colorScheme`; only the QR image itself stays white for scan reliability.
+- **Theme (v1.1):** `ui/theme/Theme.kt` holds an `AlarmPalette` registry — 8 palettes
+  (Lavender, Midnight Dusk, Nord, Strawberry, Forest, Amber, Ocean, Mono), each exposing `lightScheme`/
+  `darkScheme`/`pureBlackScheme` plus gradient sets (`ringGradient`, `heroGradient`,
+  `cardGradient`, `buttonGradient`) and an `accent`. `ThemeStore` persists palette/mode/
+  pureBlack in SharedPreferences `"alarm_theme"` and exposes `mutableStateOf` values so
+  every screen recomposes live. `AlarmTheme(systemDark, forceDark)` resolves the
+  scheme; Ring/QrScanner force dark. Settings screen offers System/Light/Dark segmented
+  control, a palette gallery with hero-gradient phone previews, and the pure-black
+  toggle. `VioletAccent` remains only as the Lavender accent.
 - **Debug seeding** (debug builds only): `MainActivity` extras `seed_demo`, `seed_many`
   (int), `debug_reset`, `debug_start` (minute-of-day), `debug_sched fixed|window`,
   `debug_end`, `debug_interval`, `debug_days`, `debug_qr off|any|generated`,

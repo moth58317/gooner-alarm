@@ -6,7 +6,7 @@ A native Android alarm app built with Kotlin and Jetpack Compose (Material 3).
 
 Grab the latest signed APK from the releases page:
 
-**[Releases → alarm-v1.0.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
+**[Releases → alarm-v1.1.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
 
 Install it on any Android 8.0+ (API 26) device — Android will ask you to allow
 installing from unknown sources the first time.
@@ -36,6 +36,10 @@ installing from unknown sources the first time.
     Wrong codes are rejected with a banner and the ring continues.
 - **Scalable**: tested with 1,000 alarms — only one system alarm is ever registered.
 - **Survives reboot**: the next alarm is re-registered on `BOOT_COMPLETED`.
+- **Themes (v1.1)**: 8 color palettes, each with matching light + dark variants, plus a
+  pure-black dark option for OLED screens. Pick yours in **Settings** (gear icon):
+  theme mode System/Light/Dark, a palette gallery with live previews, and rows for
+  permissions and About. The ring and QR scanner screens follow the chosen palette.
 
 ## Tech
 

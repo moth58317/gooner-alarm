@@ -72,7 +72,7 @@ import androidx.compose.ui.unit.sp
 import com.gooner.alarm.data.DayMask
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
-import com.gooner.alarm.ui.theme.VioletAccent
+import com.gooner.alarm.ui.theme.ThemeStore
 import com.gooner.alarm.util.TimeFormat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -102,14 +102,7 @@ fun RingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0E0B1D),
-                        Color(0xFF171129),
-                        Color(0xFF2A1A45),
-                        Color(0xFF3D2270)
-                    )
-                )
+                Brush.verticalGradient(colors = ThemeStore.palette.value.ringGradient)
             )
     ) {
         VioletBackdrop(modifier = Modifier.fillMaxSize())
@@ -230,6 +223,7 @@ fun RingScreen(
 
 @Composable
 private fun VioletBackdrop(modifier: Modifier = Modifier) {
+    val accent = ThemeStore.palette.value.accent
     val transition = rememberInfiniteTransition(label = "ring_pulse")
     val pulse by transition.animateFloat(
         initialValue = 0f,
@@ -246,8 +240,8 @@ private fun VioletBackdrop(modifier: Modifier = Modifier) {
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFA78BFA).copy(alpha = 0.22f),
-                    Color(0xFF8B5CF6).copy(alpha = 0.08f),
+                    accent.copy(alpha = 0.22f),
+                    accent.copy(alpha = 0.08f),
                     Color.Transparent
                 ),
                 center = center,
@@ -259,7 +253,7 @@ private fun VioletBackdrop(modifier: Modifier = Modifier) {
         for (index in 0 until 3) {
             val progress = (pulse + index / 3f) % 1f
             drawCircle(
-                color = Color(0xFFC4B5FD).copy(alpha = (1f - progress) * 0.18f),
+                color = accent.copy(alpha = (1f - progress) * 0.18f),
                 radius = baseGlow * (0.55f + progress * 0.9f),
                 center = center,
                 style = Stroke(width = 2.dp.toPx())
@@ -287,7 +281,7 @@ private fun RingTopBar(queuedCount: Int) {
                 Icon(
                     Icons.Rounded.Alarm,
                     contentDescription = null,
-                    tint = VioletAccent,
+                    tint = ThemeStore.palette.value.accent,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -304,12 +298,12 @@ private fun RingTopBar(queuedCount: Int) {
         if (queuedCount > 0) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = VioletAccent.copy(alpha = 0.20f)
+                color = ThemeStore.palette.value.accent.copy(alpha = 0.20f)
             ) {
                 Text(
                     text = "$queuedCount more ${if (queuedCount == 1) "alarm" else "alarms"} waiting",
                     style = MaterialTheme.typography.labelSmall,
-                    color = VioletAccent,
+                    color = ThemeStore.palette.value.accent,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                 )
@@ -374,7 +368,7 @@ private fun RingInfoCard(ring: ActiveRing, is24Hour: Boolean) {
                 Icon(
                     Icons.Rounded.AccessTime,
                     contentDescription = null,
-                    tint = VioletAccent,
+                    tint = ThemeStore.palette.value.accent,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -434,7 +428,7 @@ private fun InfoChip(
 ) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (highlighted) VioletAccent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f)
+        color = if (highlighted) ThemeStore.palette.value.accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -443,14 +437,14 @@ private fun InfoChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (highlighted) VioletAccent else Color.White.copy(alpha = 0.78f),
+                tint = if (highlighted) ThemeStore.palette.value.accent else Color.White.copy(alpha = 0.78f),
                 modifier = Modifier.size(15.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (highlighted) VioletAccent else Color.White.copy(alpha = 0.86f),
+                color = if (highlighted) ThemeStore.palette.value.accent else Color.White.copy(alpha = 0.86f),
                 fontWeight = FontWeight.Medium
             )
         }
@@ -468,9 +462,7 @@ private fun VioletButton(
             .height(64.dp)
             .clip(RoundedCornerShape(32.dp))
             .background(
-                Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-                )
+                Brush.horizontalGradient(colors = ThemeStore.palette.value.buttonGradient)
             )
     ) {
         Button(
@@ -513,9 +505,7 @@ private fun HoldToDismissButton(
             .height(64.dp)
             .clip(RoundedCornerShape(32.dp))
             .background(
-                Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-                )
+                Brush.horizontalGradient(colors = ThemeStore.palette.value.buttonGradient)
             )
             .pointerInput(Unit) {
                 detectTapGestures(

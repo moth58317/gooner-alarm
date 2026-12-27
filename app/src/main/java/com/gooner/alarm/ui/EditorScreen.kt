@@ -62,6 +62,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
+import com.gooner.alarm.ui.theme.ThemeStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -769,9 +770,7 @@ private fun FixedTimeCard(minuteOfDay: Int, is24Hour: Boolean, onClick: () -> Un
             .fillMaxWidth()
             .clip(RoundedCornerShape(32.dp))
             .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF7C53E8), Color(0xFF5B2FD0))
-                )
+                Brush.linearGradient(colors = ThemeStore.palette.value.cardGradient)
             )
             .clickable(onClick = onClick)
             .padding(vertical = 24.dp, horizontal = 20.dp),

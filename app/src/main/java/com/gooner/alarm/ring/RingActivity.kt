@@ -23,6 +23,7 @@ import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.qr.QrDismiss
 import com.gooner.alarm.qr.QrScannerActivity
 import com.gooner.alarm.ui.theme.AlarmTheme
+import com.gooner.alarm.ui.theme.ThemeStore
 import kotlinx.coroutines.delay
 
 /**
@@ -39,8 +40,10 @@ class RingActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
+        ThemeStore.load(applicationContext)
+
         setContent {
-            AlarmTheme(darkTheme = true) {
+            AlarmTheme(forceDark = true) {
                 val context = LocalContext.current
                 val active by RingController.active.collectAsStateWithLifecycle()
                 val queuedCount by RingController.queuedCount.collectAsStateWithLifecycle()

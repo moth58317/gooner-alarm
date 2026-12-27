@@ -19,7 +19,9 @@ import com.gooner.alarm.ui.EditorScreen
 import com.gooner.alarm.ui.HomeScreen
 import com.gooner.alarm.ui.MainViewModel
 import com.gooner.alarm.ui.PermissionsScreen
+import com.gooner.alarm.ui.SettingsScreen
 import com.gooner.alarm.ui.theme.AlarmTheme
+import com.gooner.alarm.ui.theme.ThemeStore
 
 /** Debug-launch arguments for screenshots and end-to-end checks via adb. Stripped after use. */
 data class DebugLaunch(
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ThemeStore.load(applicationContext)
 
         val debugLaunch = if (savedInstanceState == null && BuildConfig.DEBUG) {
             DebugLaunch.from(intent).also { DebugLaunch.strip(intent) }
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity() {
 private const val ROUTE_HOME = "home"
 private const val ROUTE_EDITOR = "editor"
 private const val ROUTE_PERMISSIONS = "permissions"
+private const val ROUTE_SETTINGS = "settings"
 
 @Composable
 private fun AlarmAppRoot(
@@ -127,7 +131,12 @@ private fun AlarmAppRoot(
         )
 
         ROUTE_PERMISSIONS -> PermissionsScreen(
-            onBack = { route = ROUTE_HOME }
+            onBack = { route = ROUTE_SETTINGS }
+        )
+
+        ROUTE_SETTINGS -> SettingsScreen(
+            onBack = { route = ROUTE_HOME },
+            onOpenPermissions = { route = ROUTE_PERMISSIONS }
         )
 
         else -> HomeScreen(
@@ -140,7 +149,8 @@ private fun AlarmAppRoot(
                 editingId = id
                 route = ROUTE_EDITOR
             },
-            onOpenPermissions = { route = ROUTE_PERMISSIONS }
+            onOpenPermissions = { route = ROUTE_PERMISSIONS },
+            onOpenSettings = { route = ROUTE_SETTINGS }
         )
     }
 }

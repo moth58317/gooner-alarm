@@ -56,9 +56,37 @@ val DarkSurfaceContainerHigh = Color(0xFF2A2437)
 val DarkSurfaceContainerHighest = Color(0xFF352E43)
 val DarkError = Color(0xFFFFB4AB)
 
-// Brand gradients used on the home hero card and the ringing screen.
-val VioletStart = Color(0xFFA78BFA)
-val VioletEnd = Color(0xFF6D28D9)
+// Lavender brand accents used on the hero card, ring screen and QR scanner.
 val VioletAccent = Color(0xFFC4B5FD)
-val NightStart = Color(0xFF130F26)
-val NightEnd = Color(0xFF2A1B3E)
+val VioletGlowStart = Color(0xFFA78BFA)
+val VioletGlowEnd = Color(0xFF8B5CF6)
+
+// Seed hues for the other palettes; their light/dark schemes and gradients are
+// derived from these three colors (see Theme.kt).
+val MidnightPrimary = Color(0xFF5669D6)
+val MidnightSecondary = Color(0xFF7E8BC0)
+val MidnightTertiary = Color(0xFFE0A64B)
+
+val NordPrimary = Color(0xFF5E81AC)
+val NordSecondary = Color(0xFF8FBCBB)
+val NordTertiary = Color(0xFFA3BE8C)
+
+val StrawberryPrimary = Color(0xFFD9578A)
+val StrawberrySecondary = Color(0xFFA56E82)
+val StrawberryTertiary = Color(0xFF7FA05F)
+
+val ForestPrimary = Color(0xFF4C7C59)
+val ForestSecondary = Color(0xFF869A6E)
+val ForestTertiary = Color(0xFFB08A3E)
+
+val AmberPrimary = Color(0xFFC77400)
+val AmberSecondary = Color(0xFF94794F)
+val AmberTertiary = Color(0xFF6E8E52)
+
+val OceanPrimary = Color(0xFF0E7490)
+val OceanSecondary = Color(0xFF5E88A0)
+val OceanTertiary = Color(0xFF8A7FD0)
+
+val MonoPrimary = Color(0xFF5C5C66)
+val MonoSecondary = Color(0xFF7A7A85)
+val MonoTertiary = Color(0xFF4A4A54)

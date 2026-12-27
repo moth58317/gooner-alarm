@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.gooner.alarm.ui.theme.AlarmTheme
+import com.gooner.alarm.ui.theme.ThemeStore
 
 /**
  * Full-screen QR scanner opened from the ringing screen. Returns RESULT_OK with
@@ -28,8 +29,10 @@ class QrScannerActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
+        ThemeStore.load(applicationContext)
+
         setContent {
-            AlarmTheme(darkTheme = true) {
+            AlarmTheme(forceDark = true) {
                 QrScannerScreen(
                     onAccepted = { payload ->
                         setResult(RESULT_OK, Intent().putExtra(EXTRA_QR_PAYLOAD, payload))

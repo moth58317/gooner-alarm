@@ -94,7 +94,7 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.ring.RingController
-import com.gooner.alarm.ui.theme.VioletAccent
+import com.gooner.alarm.ui.theme.ThemeStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -238,7 +238,7 @@ fun QrScannerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0814))
+            .background(ThemeStore.palette.value.ringGradient.first())
     ) {
         val cameraActive = cameraGranted && !cameraUnavailable
         if (cameraActive) {
@@ -290,9 +290,7 @@ fun QrScannerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFF110E22), Color(0xFF1A142E), Color(0xFF2A1C46))
-                        )
+                        Brush.verticalGradient(colors = ThemeStore.palette.value.ringGradient)
                     )
             )
         }
@@ -342,7 +340,7 @@ fun QrScannerScreen(
                     Icon(
                         imageVector = if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
                         contentDescription = if (torchOn) "Turn flashlight off" else "Turn flashlight on",
-                        tint = if (torchOn) VioletAccent else Color.White
+                        tint = if (torchOn) ThemeStore.palette.value.accent else Color.White
                     )
                 }
             }
@@ -445,7 +443,7 @@ private fun CameraUnavailablePanel(
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.dp,
-                    color = VioletAccent
+                    color = ThemeStore.palette.value.accent
                 )
                 Spacer(Modifier.width(14.dp))
                 Text(
@@ -472,13 +470,13 @@ private fun CameraUnavailablePanel(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(VioletAccent.copy(alpha = 0.18f)),
+                        .background(ThemeStore.palette.value.accent.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Rounded.CameraAlt,
                         contentDescription = null,
-                        tint = VioletAccent,
+                        tint = ThemeStore.palette.value.accent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -631,7 +629,7 @@ private fun ViewfinderFrame(modifier: Modifier = Modifier) {
         val y = inset + (h - inset * 2f) * line
         drawLine(
             brush = Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, VioletAccent, Color.Transparent),
+                colors = listOf(Color.Transparent, ThemeStore.palette.value.accent, Color.Transparent),
                 startX = inset,
                 endX = w - inset
             ),

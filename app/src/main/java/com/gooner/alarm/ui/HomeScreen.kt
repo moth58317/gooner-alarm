@@ -66,7 +66,7 @@ import com.gooner.alarm.data.Alarm
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
 import com.gooner.alarm.schedule.ScheduleCalculator
-import com.gooner.alarm.ui.theme.VioletAccent
+import com.gooner.alarm.ui.theme.ThemeStore
 import com.gooner.alarm.util.PermissionUtils
 import com.gooner.alarm.util.TimeFormat
 import kotlinx.coroutines.delay
@@ -76,7 +76,8 @@ fun HomeScreen(
     viewModel: MainViewModel,
     onNewAlarm: () -> Unit,
     onEditAlarm: (Long) -> Unit,
-    onOpenPermissions: () -> Unit
+    onOpenPermissions: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
@@ -140,7 +141,8 @@ fun HomeScreen(
                 HomeHeader(
                     now = now,
                     hasAttention = !permissionStatus.criticalOk,
-                    onOpenPermissions = onOpenPermissions
+                    onOpenPermissions = onOpenPermissions,
+                    onOpenSettings = onOpenSettings
                 )
             }
 
@@ -239,7 +241,7 @@ fun HomeScreen(
 private fun rememberLazyListStateWithTop() = androidx.compose.foundation.lazy.rememberLazyListState()
 
 @Composable
-private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -> Unit) {
+private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -> Unit, onOpenSettings: () -> Unit) {
     val hour = remember(now) {
         java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
     }
@@ -266,7 +268,7 @@ private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -
         }
         Box {
             IconButton(
-                onClick = onOpenPermissions,
+                onClick = onOpenSettings,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
@@ -274,7 +276,7 @@ private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -
             ) {
                 Icon(
                     Icons.Rounded.Settings,
-                    contentDescription = "Setup and permissions",
+                    contentDescription = "Settings",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -294,13 +296,15 @@ private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -
 
 @Composable
 private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
+    val palette = ThemeStore.palette.value
+    val accent = palette.accent
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(32.dp))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF1A1430), Color(0xFF231A3C), Color(0xFF3B2470)),
+                    colors = palette.heroGradient,
                     start = Offset.Zero,
                     end = Offset.Infinite
                 )
@@ -308,12 +312,12 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawCircle(
-                color = VioletAccent.copy(alpha = 0.16f),
+                color = accent.copy(alpha = 0.16f),
                 radius = size.width * 0.46f,
                 center = Offset(size.width * 0.96f, size.height * 0.02f)
             )
             drawCircle(
-                color = Color(0xFFA78BFA).copy(alpha = 0.13f),
+                color = accent.copy(alpha = 0.13f),
                 radius = size.width * 0.34f,
                 center = Offset(size.width * 0.86f, size.height * 1.04f)
             )
@@ -332,7 +336,7 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(VioletAccent)
+                                .background(accent)
                         )
                         Spacer(Modifier.width(7.dp))
                         Text(
@@ -347,13 +351,13 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
                 Spacer(Modifier.weight(1f))
                 if (next != null) {
                     Surface(
-                        color = VioletAccent.copy(alpha = 0.16f),
+                        color = accent.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             text = TimeFormat.formatCountdown(next.ringAt, now),
                             style = MaterialTheme.typography.labelLarge,
-                            color = VioletAccent,
+                            color = accent,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
@@ -389,7 +393,7 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
                         Icon(
                             Icons.Rounded.WbSunny,
                             contentDescription = null,
-                            tint = VioletAccent,
+                            tint = accent,
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -436,7 +440,7 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
                         Icon(
                             Icons.Rounded.WbSunny,
                             contentDescription = null,
-                            tint = VioletAccent,
+                            tint = accent,
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -471,7 +475,7 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
                         Icon(
                             Icons.Rounded.QrCode2,
                             contentDescription = "QR dismissal on",
-                            tint = VioletAccent,
+                            tint = accent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
