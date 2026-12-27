@@ -1,0 +1,18 @@
+# Build outputs
+build/
+.gradle/
+captures/
+
+# Local config / secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Misc
+.DS_Store

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Alarm</string>
+    <string name="notification_channel_ringing">Ringing alarm</string>
+    <string name="notification_channel_ringing_description">Alarms that are currently ringing</string>
+    <string name="notification_channel_service">Alarm service</string>
+    <string name="notification_channel_service_description">Quiet background status while checking alarms</string>
+</resources>
