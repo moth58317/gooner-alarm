@@ -2,6 +2,8 @@
 
 Native Android alarm app (`com.gooner.alarm`), Kotlin + Jetpack Compose (Material 3),
 minSdk 26, target/compileSdk 35. All milestones **M0–M6 complete**.
+Published: **https://github.com/moth58317/gooner-alarm** (public), release `v1.0` with the
+signed APK. CI workflow `.github/workflows/release.yml` builds+attaches the APK on any `v*` tag.
 
 ## Milestones
 
