@@ -117,7 +117,7 @@ enum class AlarmPalette(
     /** Primary seed color (live custom seed for CUSTOM). */
     val primarySeed: Color get() = seeds()[0]
 
-    /** Secondary seed color (hue +120° of the custom seed for CUSTOM). */
+    /** Secondary seed color (muted variant of the custom seed for CUSTOM). */
     val secondarySeed: Color get() = seeds()[1]
 
     /** Tertiary seed color (hue +210° of the custom seed for CUSTOM). */
@@ -246,12 +246,17 @@ fun hslColor(hue: Float, saturation: Float, lightness: Float): Color {
     )
 }
 
-/** Three seed colors derived from one user-picked seed: +120° and +210° hue shifts. */
+/**
+ * Three seed colors derived from one user-picked seed. The secondary keeps the
+ * seed's hue with reduced saturation, so every derived role (secondaryContainer,
+ * slider tracks, selected buttons) stays in the same color family as the custom
+ * color instead of drifting to a rotated hue. Tertiary uses a +210° hue shift.
+ */
 fun customSeedSet(seed: Color): List<Color> {
     val hsl = colorToHsl(seed)
     return listOf(
         seed,
-        hslColor(hsl[0] + 120f, hsl[1], hsl[2]),
+        hslColor(hsl[0], hsl[1] * 0.6f, hsl[2]),
         hslColor(hsl[0] + 210f, hsl[1], hsl[2])
     )
 }

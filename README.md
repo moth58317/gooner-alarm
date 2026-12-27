@@ -6,7 +6,7 @@ A native Android alarm app built with Kotlin and Jetpack Compose (Material 3).
 
 Grab the latest signed APK from the releases page:
 
-**[Releases → alarm-v1.2.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
+**[Releases → alarm-v1.3.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
 
 Install it on any Android 8.0+ (API 26) device — Android will ask you to allow
 installing from unknown sources the first time.
@@ -40,10 +40,12 @@ installing from unknown sources the first time.
   pure-black dark option for OLED screens. Pick yours in **Settings** (gear icon):
   theme mode System/Light/Dark, a palette gallery with live previews, and rows for
   permissions and About. The ring and QR scanner screens follow the chosen palette.
-- **Custom color (v1.2)**: pick any hue and saturation with two sliders (rainbow track +
-  live swatch preview); secondary/tertiary colors are derived automatically by hue
-  rotation, so the entire theme — light, dark, pure-black, gradients, ring and scanner
-  screens — rebuilds from your seed color.
+- **Custom color (v1.2, refined in v1.3)**: pick any hue and saturation with two
+  sliders (rainbow track + live swatch preview); the whole theme — light, dark,
+  pure-black, gradients, ring and scanner screens — rebuilds from your seed color.
+  Secondary tones stay in the same color family as your seed (no more clashing
+  rotated hue), and the theme-mode/font selectors are pill chips instead of
+  segmented buttons.
 - **Font selector (v1.2)**: System, Maple Mono, Serif or Mono, applied app-wide with a
   live sample preview in Settings.
 

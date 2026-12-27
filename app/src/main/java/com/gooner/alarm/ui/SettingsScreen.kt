@@ -30,13 +30,12 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -128,21 +127,24 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val options = ThemeMode.entries.toList()
-                        options.forEachIndexed { index, option ->
-                            SegmentedButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { option ->
+                            FilterChip(
                                 selected = mode == option,
                                 onClick = { ThemeStore.setMode(context, option) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index, count = options.size
-                                )
-                            ) {
-                                Text(
-                                    text = option.name.replaceFirstChar { it.uppercase() },
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                label = {
+                                    Text(
+                                        text = option.name.replaceFirstChar { it.uppercase() },
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            )
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -232,22 +234,25 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val options = AppFont.entries.toList()
-                        options.forEachIndexed { index, option ->
-                            SegmentedButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppFont.entries.forEach { option ->
+                            FilterChip(
                                 selected = font == option,
                                 onClick = { ThemeStore.setFont(context, option) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index, count = options.size
-                                )
-                            ) {
-                                Text(
-                                    text = option.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1
-                                )
-                            }
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                label = {
+                                    Text(
+                                        text = option.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
+                            )
                         }
                     }
                     Spacer(Modifier.height(12.dp))
