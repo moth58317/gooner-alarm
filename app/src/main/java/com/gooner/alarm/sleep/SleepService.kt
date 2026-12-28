@@ -19,7 +19,6 @@ import com.gooner.alarm.AlarmApp
 import com.gooner.alarm.AppContainer
 import com.gooner.alarm.R
 import com.gooner.alarm.data.SleepSession
-import com.gooner.alarm.data.SleepStore
 import com.gooner.alarm.ring.RingNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +64,6 @@ class SleepService : Service() {
 
     private lateinit var container: AppContainer
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var ambiencePlayer: AmbiencePlayer
     private var trackingJob: Job? = null
     private var sessionId: Long = -1
     private var wakeLock: PowerManager.WakeLock? = null
@@ -79,9 +77,6 @@ class SleepService : Service() {
     override fun onCreate() {
         super.onCreate()
         container = (application as AlarmApp).container
-        // Service context is only attached by the time onCreate runs.
-        ambiencePlayer = AmbiencePlayer(this)
-        SleepState.ambiencePlayer = ambiencePlayer
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,27 +107,19 @@ class SleepService : Service() {
     }
 
     private fun startTracking() {
-        if (trackingJob?.isActive == true) return // Already tracking; the UI applies settings live.
+        if (trackingJob?.isActive == true) return // Already tracking.
         trackingJob = scope.launch {
             // Resume the session if one was left active by a killed service
             // (reboot, app update) instead of starting a duplicate night.
             val existing = runCatching { container.database.sleepSessionDao().getActive() }.getOrNull()
             val startedAt = existing?.startedAt ?: System.currentTimeMillis()
-            val ambienceName = existing?.ambience
-                ?: SleepStore.activeCustomFile()?.let { "custom" }
-                ?: SleepStore.ambience.value.name
             sessionId = existing?.id ?: -1
             SleepState.setTracking(true, startedAt)
-            ambiencePlayer.play(
-                SleepStore.ambience.value,
-                SleepStore.activeCustomFile(),
-                SleepStore.ambienceVolume.value
-            )
             acquireWakeLock()
             if (existing == null) {
                 sessionId = runCatching {
                     container.database.sleepSessionDao().insert(
-                        SleepSession(startedAt = startedAt, ambience = ambienceName)
+                        SleepSession(startedAt = startedAt, ambience = null)
                     )
                 }.getOrDefault(-1)
             }
@@ -143,7 +130,6 @@ class SleepService : Service() {
     private fun stopTracking() {
         trackingJob?.cancel()
         trackingJob = null
-        ambiencePlayer.stop()
         releaseWakeLock()
         // Flush the in-progress bucket so sessions shorter than one bucket
         // still contribute stage data.
@@ -309,7 +295,6 @@ class SleepService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        SleepState.ambiencePlayer = null
         stopTracking()
         scope.cancel()
     }

@@ -26,7 +26,9 @@ object WallpaperStore {
     private const val KEY_BRIGHTNESS = "wallpaper_brightness"
     private const val KEY_EFFECT = "background_effect"
     private const val KEY_EFFECT_SPEED = "background_effect_speed"
+    private const val KEY_CROP_LEFT = "wallpaper_crop_left"
     private const val KEY_CROP_TOP = "wallpaper_crop_top"
+    private const val KEY_CROP_RIGHT = "wallpaper_crop_right"
     private const val KEY_CROP_BOTTOM = "wallpaper_crop_bottom"
 
     val wallpaper = mutableStateOf("")
@@ -36,10 +38,8 @@ object WallpaperStore {
     val effect = mutableStateOf(BackgroundEffect.NONE)
     /** Background-effect animation speed multiplier. 0.5f = half speed, 2f = double. */
     val effectSpeed = mutableStateOf(1f)
-    /** Vertical crop of the wallpaper: 0..0.5 fraction cut from the top edge. */
-    val cropTop = mutableStateOf(0f)
-    /** Vertical crop of the wallpaper: 0..0.5 fraction cut from the bottom edge. */
-    val cropBottom = mutableStateOf(0f)
+    /** Visible rectangle of the wallpaper, as fractions of the image (0..1). */
+    val crop = mutableStateOf(CropRect.full())
 
     private var prefs: SharedPreferences? = null
     private var loaded = false
@@ -55,8 +55,20 @@ object WallpaperStore {
         brightness.value = shared.getFloat(KEY_BRIGHTNESS, 1f).coerceIn(0.05f, 1f)
         effect.value = BackgroundEffect.fromName(shared.getString(KEY_EFFECT, "") ?: "")
         effectSpeed.value = shared.getFloat(KEY_EFFECT_SPEED, 1f).coerceIn(0.5f, 2f)
-        cropTop.value = shared.getFloat(KEY_CROP_TOP, 0f).coerceIn(0f, 0.5f)
-        cropBottom.value = shared.getFloat(KEY_CROP_BOTTOM, 0f).coerceIn(0f, 0.5f)
+        // Crop migration: v1 builds stored two 0..0.5 fractions ("cut from
+        // top"/"cut from bottom"); translate them into the new rectangle.
+        if (shared.contains(KEY_CROP_LEFT)) {
+            crop.value = CropRect(
+                left = shared.getFloat(KEY_CROP_LEFT, 0f).coerceIn(0f, 1f),
+                top = shared.getFloat(KEY_CROP_TOP, 0f).coerceIn(0f, 1f),
+                right = shared.getFloat(KEY_CROP_RIGHT, 1f).coerceIn(0f, 1f),
+                bottom = shared.getFloat(KEY_CROP_BOTTOM, 1f).coerceIn(0f, 1f)
+            )
+        } else {
+            val oldTop = shared.getFloat(KEY_CROP_TOP, 0f).coerceIn(0f, 0.5f)
+            val oldBottom = shared.getFloat(KEY_CROP_BOTTOM, 0f).coerceIn(0f, 0.5f)
+            crop.value = CropRect(0f, oldTop, 1f, 1f - oldBottom)
+        }
     }
 
     fun setWallpaper(context: Context, value: String) {
@@ -91,12 +103,15 @@ object WallpaperStore {
         prefs?.edit()?.putFloat(KEY_EFFECT_SPEED, coerced)?.apply()
     }
 
-    fun setCrop(context: Context, top: Float, bottom: Float) {
-        val t = top.coerceIn(0f, 0.5f)
-        val b = bottom.coerceIn(0f, 0.5f)
-        cropTop.value = t
-        cropBottom.value = b
-        prefs?.edit()?.putFloat(KEY_CROP_TOP, t)?.putFloat(KEY_CROP_BOTTOM, b)?.apply()
+    fun setCrop(context: Context, rect: CropRect) {
+        val r = rect.normalized()
+        crop.value = r
+        prefs?.edit()
+            ?.putFloat(KEY_CROP_LEFT, r.left)
+            ?.putFloat(KEY_CROP_TOP, r.top)
+            ?.putFloat(KEY_CROP_RIGHT, r.right)
+            ?.putFloat(KEY_CROP_BOTTOM, r.bottom)
+            ?.apply()
     }
 
     /** Copies a user-picked image into app-private storage; returns the absolute path. */
@@ -133,11 +148,40 @@ object WallpaperStore {
         }
     }
 
-    /** Imports an image already on local storage (from the built-in file browser). */
-    suspend fun importFile(context: Context, path: String): String =
-        import(context, Uri.fromFile(java.io.File(path)))
-
     const val MAX_BYTES = 20L * 1024L * 1024L
+}
+
+/**
+ * Visible rectangle of an image as fractions of its width/height. Used by the
+ * wallpaper crop editor; the full rect means "no crop".
+ */
+data class CropRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    companion object {
+        fun full() = CropRect(0f, 0f, 1f, 1f)
+        private const val MIN_FRACTION = 0.1f
+    }
+
+    val widthFraction get() = (right - left).coerceAtLeast(MIN_FRACTION)
+    val heightFraction get() = (bottom - top).coerceAtLeast(MIN_FRACTION)
+
+    /** Keeps the rect inside 0..1 and at least a minimum visible size. */
+    fun normalized(): CropRect {
+        var l = left.coerceIn(0f, 1f)
+        var r = right.coerceIn(0f, 1f)
+        var t = top.coerceIn(0f, 1f)
+        var b = bottom.coerceIn(0f, 1f)
+        if (r - l < MIN_FRACTION) {
+            val mid = (l + r) / 2f
+            l = (mid - MIN_FRACTION / 2f).coerceIn(0f, 1f)
+            r = (l + MIN_FRACTION).coerceIn(0f, 1f)
+        }
+        if (b - t < MIN_FRACTION) {
+            val mid = (t + b) / 2f
+            t = (mid - MIN_FRACTION / 2f).coerceIn(0f, 1f)
+            b = (t + MIN_FRACTION).coerceIn(0f, 1f)
+        }
+        return CropRect(l, t, r, b)
+    }
 }
 
 /** Animated overlay effects drawn under all widgets (default: none). */

@@ -1,6 +1,7 @@
 package com.gooner.alarm.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,7 +34,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -44,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -98,7 +100,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenFileBrowser: () -> Unit,
     tabBar: @Composable (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -108,19 +109,28 @@ fun SettingsScreen(
     val font = ThemeStore.font.value
 
     var showPickerSheet by remember { mutableStateOf(false) }
-    // System document picker: lets the user reach Google Drive, galleries and
-    // any other app that shares images ("browse in another app", like Discord).
+    var showCropEditor by remember { mutableStateOf(false) }
+    // Copies the picked image into app storage and activates it as wallpaper.
+    val importAndSetWallpaper: (android.net.Uri) -> Unit = { uri ->
+        scope.launch {
+            runCatching {
+                val path = WallpaperStore.import(context, uri)
+                WallpaperStore.setWallpaper(context, path)
+            }
+        }
+    }
+    // Android photo picker: curated image picking straight from the gallery.
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) importAndSetWallpaper(uri)
+    }
+    // System document picker, like Discord's file browsing: reaches Google
+    // Drive, galleries and any other app that shares images.
     val documentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val path = WallpaperStore.import(context, uri)
-                    WallpaperStore.setWallpaper(context, path)
-                }
-            }
-        }
+        if (uri != null) importAndSetWallpaper(uri)
     }
 
     Scaffold(
@@ -395,50 +405,22 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Crop from top",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "${(WallpaperStore.cropTop.value * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "Crop",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Drag and pinch to choose which part stays visible.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(onClick = { showCropEditor = true }) {
+                                Text("Edit crop")
+                            }
                         }
-                        Slider(
-                            value = WallpaperStore.cropTop.value,
-                            onValueChange = {
-                                WallpaperStore.setCrop(context, it, WallpaperStore.cropBottom.value)
-                            },
-                            valueRange = 0f..0.5f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Crop from bottom",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "${(WallpaperStore.cropBottom.value * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Slider(
-                            value = WallpaperStore.cropBottom.value,
-                            onValueChange = {
-                                WallpaperStore.setCrop(context, WallpaperStore.cropTop.value, it)
-                            },
-                            valueRange = 0f..0.5f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -701,6 +683,14 @@ fun SettingsScreen(
         }
     }
 
+    if (showCropEditor && WallpaperStore.wallpaper.value.isNotEmpty()) {
+        CropEditorDialog(
+            path = WallpaperStore.wallpaper.value,
+            onDismiss = { showCropEditor = false },
+            onSaved = { showCropEditor = false }
+        )
+    }
+
     if (showPickerSheet) {
         ModalBottomSheet(onDismissRequest = { showPickerSheet = false }) {
             Column(
@@ -721,7 +711,11 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .clickable {
                             showPickerSheet = false
-                            onOpenFileBrowser()
+                            photoPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
                         }
                 ) {
                     Row(
@@ -736,7 +730,7 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Browse files",
+                            text = "Pick from photos",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -765,7 +759,7 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Browse in another app (Drive, gallery…)",
+                            text = "Browse files",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -787,7 +781,7 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** Default alarm settings + four sample buttons that preview each effect. */
+/** Default alarm settings; samples preview the chime effects and the spoken reminders. */
 @Composable
 private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope) {
     val volume = DefaultsStore.volume.value
@@ -801,11 +795,26 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
     val loudBurst = DefaultsStore.loudBurst.value
 
     var sampleJob by remember { mutableStateOf<Job?>(null) }
+    var activeSample by remember { mutableStateOf<String?>(null) }
     val samplePlayer = remember { AlarmPlayer(context) }
+    val app = remember(context) { context.applicationContext as AlarmApp }
     DisposableEffect(Unit) {
         onDispose {
             sampleJob?.cancel()
             samplePlayer.stop()
+        }
+    }
+    DisposableEffect(app) {
+        onDispose { app.container.speech.stopSpeaking() }
+    }
+
+    fun toggleSample(kind: String, play: () -> Unit) {
+        if (activeSample == kind) {
+            activeSample = null
+            app.container.speech.stopSpeaking()
+        } else {
+            activeSample = kind
+            play()
         }
     }
 
@@ -840,18 +849,6 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                     delay(4000)
                     samplePlayer.stop()
                 }
-                "tts" -> {
-                    val app = context.applicationContext as AlarmApp
-                    val now = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
-                        .format(java.util.Date())
-                    app.container.speech.speakAll(
-                        listOf(
-                            "This is a spoken reminder sample.",
-                            "The time is $now.",
-                            "Alarm label: Morning workout"
-                        )
-                    )
-                }
             }
         }
     }
@@ -873,7 +870,7 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                 valueRange = 0f..100f,
                 steps = 19
             )
-            DefaultsRow("Vibrate", vibrate) { DefaultsStore.setVibrate(context, it) }
+            DefaultsRow("Vibrate", vibrate, { DefaultsStore.setVibrate(context, it) })
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(vertical = 4.dp)
@@ -898,7 +895,7 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                     }
                 }
             }
-            DefaultsRow("Gentle wake-up ramp", gentleWake) { DefaultsStore.setGentleWake(context, it) }
+            DefaultsRow("Gentle wake-up ramp", gentleWake, { DefaultsStore.setGentleWake(context, it) })
             if (gentleWake) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15 to "15s", 30 to "30s", 60 to "1m", 300 to "5m").forEach { (seconds, label) ->
@@ -915,11 +912,46 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                     }
                 }
             }
-            DefaultsRow("Speak the time before ringing", speakTime) { DefaultsStore.setSpeakTime(context, it) }
-            DefaultsRow("Speak the weather before ringing", speakWeather) { DefaultsStore.setSpeakWeather(context, it) }
+            DefaultsRow(
+                "Speak the time before ringing", speakTime,
+                { DefaultsStore.setSpeakTime(context, it) },
+                activeSample == "time",
+                {
+                    toggleSample("time") {
+                        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                            .format(java.util.Date())
+                        app.container.speech.previewLine("This is your alarm for $time.")
+                    }
+                }
+            )
+            DefaultsRow(
+                "Speak the weather before ringing", speakWeather,
+                { DefaultsStore.setSpeakWeather(context, it) },
+                activeSample == "weather",
+                {
+                    toggleSample("weather") {
+                        scope.launch {
+                            val sentence = app.container.weather.currentWeatherSentence()
+                                ?: "Sample: it's twenty degrees and clear outside."
+                            if (activeSample == "weather") {
+                                app.container.speech.previewLine(sentence)
+                            }
+                        }
+                    }
+                }
+            )
             WeatherCityRow(context)
-            DefaultsRow("Speak the alarm label before ringing", speakLabel) { DefaultsStore.setSpeakLabel(context, it) }
-            DefaultsRow("Extra-loud burst after 30s", loudBurst) { DefaultsStore.setLoudBurst(context, it) }
+            DefaultsRow(
+                "Speak the alarm label before ringing", speakLabel,
+                { DefaultsStore.setSpeakLabel(context, it) },
+                activeSample == "label",
+                {
+                    toggleSample("label") {
+                        app.container.speech.previewLine("Alarm label: Morning workout")
+                    }
+                }
+            )
+            DefaultsRow("Extra-loud burst after 30s", loudBurst, { DefaultsStore.setLoudBurst(context, it) })
 
             Spacer(Modifier.height(14.dp))
             Text(
@@ -938,16 +970,6 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                 SampleButton(Icons.Rounded.VolumeUp, "Gentle", onClick = { playSample("gentle") }, modifier = Modifier.weight(1f))
                 SampleButton(Icons.Rounded.Campaign, "Loud", onClick = { playSample("loud") }, modifier = Modifier.weight(1f))
                 SampleButton(Icons.Rounded.Tune, "Default", onClick = { playSample("defaults") }, modifier = Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { playSample("tts") },
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Speak sample", fontWeight = FontWeight.SemiBold)
             }
             Text(
                 text = "Spoken weather uses the city chosen above, or your device location " +
@@ -1088,7 +1110,13 @@ private fun CityPickerDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun DefaultsRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun DefaultsRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    samplePlaying: Boolean = false,
+    onSample: (() -> Unit)? = null
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(vertical = 4.dp)
@@ -1099,6 +1127,26 @@ private fun DefaultsRow(label: String, checked: Boolean, onChange: (Boolean) -> 
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
+        if (onSample != null) {
+            IconButton(
+                onClick = onSample,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (samplePlaying) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+            ) {
+                Icon(
+                    imageVector = if (samplePlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    contentDescription = if (samplePlaying) "Stop sample" else "Play sample",
+                    tint = if (samplePlaying) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

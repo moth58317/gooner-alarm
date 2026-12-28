@@ -5,6 +5,14 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,8 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -29,20 +35,15 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,14 +86,12 @@ import kotlin.math.sin
 
 /**
  * Sleep tab: quality dial, "Track my sleep" (requests RECORD_AUDIO, then starts
- * the foreground mic service), a mic-reactive wave while tracking, ambience
- * sounds with a volume slider, a first-run "plug in your phone" dialog and a
- * report of past sessions from the database.
+ * the foreground mic service), a mic-reactive wave while tracking, a first-run
+ * "plug in your phone" dialog and a report of past sessions from the database.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SleepScreen(
-    onOpenAmbiencePicker: () -> Unit,
     tabBar: @Composable (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -199,83 +198,6 @@ fun SleepScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Ambience sound",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        AmbienceRow(context)
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "Volume",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Slider(
-                            value = SleepStore.ambienceVolume.value.toFloat(),
-                            onValueChange = {
-                                val v = it.toInt()
-                                SleepStore.setAmbienceVolume(context, v)
-                                // Live-adjust the running player, not just the stored value.
-                                SleepState.ambiencePlayer?.setVolumePercent(v)
-                            },
-                            valueRange = 0f..100f,
-                            steps = 19
-                        )
-                        val customName = SleepStore.customName.value
-                        if (customName != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.size(8.dp))
-                                Text(
-                                    text = customName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = {
-                                    SleepStore.setAmbience(context, SleepStore.ambience.value)
-                                    SleepState.applyAmbience()
-                                }) {
-                                    Text("Clear")
-                                }
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = onOpenAmbiencePicker,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
-                        ) {
-                            Text("Pick audio file", fontWeight = FontWeight.SemiBold)
-                        }
-                        Text(
-                            text = "Sounds play through the session while your phone listens.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                 }
@@ -398,75 +320,79 @@ private fun qualityColor(quality: Int): Color = when {
     else -> Color(0xFFD9534F)
 }
 
-/** Sine waves whose amplitude follows the live mic level; idle when inactive. */
+/**
+ * A trio of sine waves that travel across the canvas continuously and swell
+ * with the live mic level. The level is smoothed so the wave rises and settles
+ * instead of jittering, and sqrt keeps quiet rooms visibly reactive. When idle
+ * the waves crawl slowly as a faint echo; while tracking they move faster and
+ * the amplitude tracks the room's loudness.
+ */
 @Composable
 private fun MicWave(active: Boolean, level: Float, tint: Color) {
     val animatedTint by animateColorAsState(if (active) tint else MaterialTheme.colorScheme.onSurfaceVariant, label = "waveTint")
-    // RMS values are small in a quiet room; sqrt makes the wave visibly reactive.
-    val amplitude = (level.coerceIn(0f, 1f)).let { kotlin.math.sqrt(it) * 1.2f }.coerceIn(0f, 1f)
+    val smoothedLevel by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 250, easing = LinearOutSlowInEasing),
+        label = "waveLevel"
+    )
+    // Continuous 0..1 phase; integer per-wave speeds make the loop seamless.
+    val transition = rememberInfiniteTransition(label = "wavePhase")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (active) 2400 else 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavePhase"
+    )
+    val amplitude = kotlin.math.sqrt(smoothedLevel).coerceIn(0f, 1f)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
     ) {
         val baseY = size.height / 2f
-        val steps = 96
-        // Main thin wave plus a faint echo wave for depth.
-        for (w in 0 until 2) {
-            val amp = baseY * (0.06f + 0.9f * amplitude) * (1f - w * 0.45f)
-            val freq = 2.2f + w
+        val steps = 128
+        // Amplitude share, cycles across the width, phase speed (integer speeds
+        // keep the phase loop seamless), stroke width, alpha and static offset.
+        val waves = listOf(
+            MicWaveLayer(1f, 2.6f, 1f, 2.4f, 0.95f, 0f),
+            MicWaveLayer(0.7f, 3.6f, -1f, 1.7f, 0.55f, 0.8f),
+            MicWaveLayer(0.45f, 1.7f, 2f, 1.2f, 0.35f, 1.9f)
+        )
+        for (wave in waves) {
+            val amp = baseY * (0.10f + 0.86f * wave.amplitudeShare * amplitude)
             val path = Path()
             for (i in 0..steps) {
-                val x = size.width * i / steps.toFloat()
-                val y = (baseY + amp * sin(2.0 * PI * (i.toFloat() / steps) * freq + w * 1.2)).toFloat()
+                val t = i.toFloat() / steps
+                val x = size.width * t
+                val y = (baseY + amp * sin(2.0 * PI * (t * wave.frequency + phase * wave.speed + wave.offset))).toFloat()
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             drawPath(
                 path = path,
-                color = animatedTint.copy(alpha = 0.9f - w * 0.45f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                color = animatedTint.copy(alpha = wave.alpha),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = wave.strokeWidth.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
             )
         }
     }
 }
 
-/** Ambience chips in one scrollable row: silent + the synthesised sounds. */
-@Composable
-private fun AmbienceRow(context: android.content.Context) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(SleepStore.Ambience.entries.toList()) { option ->
-            val selected = SleepStore.customPath.value == null && SleepStore.ambience.value == option
-            FilterChip(
-                selected = selected,
-                onClick = {
-                    SleepStore.setAmbience(context, option)
-                    // Switch the sound live while a session is tracking.
-                    SleepState.applyAmbience()
-                },
-                shape = RoundedCornerShape(50),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                label = {
-                    Text(text = option.label, style = MaterialTheme.typography.labelMedium)
-                }
-            )
-        }
-    }
-}
-
-private val SleepStore.Ambience.label: String
-    get() = when (this) {
-        SleepStore.Ambience.SILENT -> "Silent"
-        SleepStore.Ambience.WHITE -> "White"
-        SleepStore.Ambience.PINK -> "Pink"
-        SleepStore.Ambience.RAIN -> "Rain"
-        SleepStore.Ambience.OCEAN -> "Ocean"
-        SleepStore.Ambience.FAN -> "Fan"
-    }
+/** One animated sine layer of [MicWave]. */
+private data class MicWaveLayer(
+    val amplitudeShare: Float,
+    val frequency: Float,
+    val speed: Float,
+    val strokeWidth: Float,
+    val alpha: Float,
+    val offset: Float
+)
 
 /**
  * Calendar of tracked nights. Each night with a session is tinted by its

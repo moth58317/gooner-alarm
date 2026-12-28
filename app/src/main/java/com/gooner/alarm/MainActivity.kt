@@ -30,26 +30,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
-import com.gooner.alarm.data.SleepStore
-import com.gooner.alarm.sleep.SleepState
 import com.gooner.alarm.ui.AboutScreen
 import com.gooner.alarm.ui.AppBackgroundLayer
 import com.gooner.alarm.ui.DebugAlarmSpec
 import com.gooner.alarm.ui.EditorScreen
-import com.gooner.alarm.ui.FileBrowserScreen
 import com.gooner.alarm.ui.HomeScreen
 import com.gooner.alarm.ui.MainViewModel
 import com.gooner.alarm.ui.PermissionsScreen
@@ -142,11 +136,6 @@ private const val ROUTE_PERMISSIONS = "permissions"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_ABOUT = "about"
 private const val ROUTE_SLEEP = "sleep"
-private const val ROUTE_FILE_BROWSER = "file_browser"
-
-/** What the file browser should hand its picked file to. */
-private const val PICK_WALLPAPER = "wallpaper"
-private const val PICK_AMBIENCE = "ambience"
 
 @Composable
 private fun AlarmAppRoot(
@@ -155,8 +144,6 @@ private fun AlarmAppRoot(
 ) {
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
-    /** Which screen the file browser will hand its pick to. */
-    var pickPurpose by rememberSaveable { mutableStateOf(PICK_WALLPAPER) }
 
     LaunchedEffect(Unit) {
         if (debugLaunch != null) {
@@ -170,7 +157,7 @@ private fun AlarmAppRoot(
     }
 
     // Hardware/gesture back returns to Alarms from the taskbar routes.
-    // Sub-routes (editor, permissions, about, file browser) handle their own back.
+    // Sub-routes (editor, permissions, about) handle their own back.
     BackHandler(enabled = route == ROUTE_SLEEP || route == ROUTE_SETTINGS) {
         route = ROUTE_HOME
     }
@@ -181,8 +168,6 @@ private fun AlarmAppRoot(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> systemDark
     }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize()) {
         AppBackgroundLayer(dark = dark)
@@ -201,37 +186,7 @@ private fun AlarmAppRoot(
 
             ROUTE_ABOUT -> AboutScreen(onBack = { route = ROUTE_SETTINGS })
 
-            ROUTE_FILE_BROWSER -> FileBrowserScreen(
-                acceptAudio = pickPurpose == PICK_AMBIENCE,
-                onPicked = { uri ->
-                    when (pickPurpose) {
-                        PICK_AMBIENCE -> {
-                            scope.launch {
-                                val imported = SleepStore.importAudio(context, uri)
-                                if (imported != null) {
-                                    SleepStore.setCustom(context, imported.first, imported.second)
-                                    // Play the new file live if a session is tracking.
-                                    SleepState.applyAmbience()
-                                }
-                            }
-                        }
-                        else -> scope.launch {
-                            val path = WallpaperStore.import(context, uri)
-                            WallpaperStore.setWallpaper(context, path)
-                        }
-                    }
-                    route = if (pickPurpose == PICK_AMBIENCE) ROUTE_SLEEP else ROUTE_SETTINGS
-                },
-                onBack = {
-                    route = if (pickPurpose == PICK_AMBIENCE) ROUTE_SLEEP else ROUTE_SETTINGS
-                }
-            )
-
             ROUTE_SLEEP -> SleepScreen(
-                onOpenAmbiencePicker = {
-                    pickPurpose = PICK_AMBIENCE
-                    route = ROUTE_FILE_BROWSER
-                },
                 tabBar = { BottomTaskbar(active = ROUTE_SLEEP, onTab = { route = it }) }
             )
 
@@ -239,10 +194,6 @@ private fun AlarmAppRoot(
                 onBack = { route = ROUTE_HOME },
                 onOpenPermissions = { route = ROUTE_PERMISSIONS },
                 onOpenAbout = { route = ROUTE_ABOUT },
-                onOpenFileBrowser = {
-                    pickPurpose = PICK_WALLPAPER
-                    route = ROUTE_FILE_BROWSER
-                },
                 tabBar = { BottomTaskbar(active = ROUTE_SETTINGS, onTab = { route = it }) }
             )
 

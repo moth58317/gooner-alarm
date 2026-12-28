@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import com.gooner.alarm.ui.theme.BackgroundEffect
+import com.gooner.alarm.ui.theme.CropRect
 import com.gooner.alarm.ui.theme.ThemeStore
 import com.gooner.alarm.ui.theme.WallpaperStore
 import kotlin.math.PI
@@ -37,8 +39,9 @@ import kotlin.random.Random
 
 /**
  * Shared background layer drawn under all widgets: the user's wallpaper
- * (with blur/brightness, dimmed slightly in dark mode, fully inactive in
- * pure-black mode) plus an optional animated effect.
+ * (with blur/brightness, a translucent scrim over it — white in light mode,
+ * black in dark mode — fully inactive in pure-black mode) plus an optional
+ * animated effect.
  */
 @Composable
 fun AppBackgroundLayer(dark: Boolean) {
@@ -53,28 +56,21 @@ fun WallpaperLayer(dark: Boolean) {
     val pureBlack = ThemeStore.pureBlack.value && dark
     if (path.isBlank() || pureBlack) return
 
-    val cropTop = WallpaperStore.cropTop.value
-    val cropBottom = WallpaperStore.cropBottom.value
-    var bitmap = remember(path, cropTop, cropBottom) { decodeScaled(context, path) } ?: return
-    // Apply the vertical crop focus region to the decoded bitmap.
-    if (cropTop > 0f || cropBottom > 0f) {
-        val cropped = Bitmap.createBitmap(
-            bitmap,
-            0,
-            (bitmap.height * cropTop).toInt(),
-            bitmap.width,
-            (bitmap.height * (1f - cropTop - cropBottom)).toInt().coerceAtLeast(1)
-        )
-        if (cropped != bitmap) {
-            bitmap.recycle()
-            bitmap = cropped
-        }
+    val crop = WallpaperStore.crop.value
+    // Decode and crop inside remember: the cached value must be the final
+    // display bitmap, never a recycled intermediate (recomposing after the
+    // crop was recycled used to crash with "cannot use a recycled source").
+    val bitmap = remember(path, crop) { decodeAndCrop(context, path, crop) } ?: return
+    DisposableEffect(path, crop, bitmap) {
+        onDispose { if (!bitmap.isRecycled) bitmap.recycle() }
     }
     // Blur is stored as a 0..1 fraction; convert to an actual pixel radius
     // (previously blur.dp.toPx() rounded to ~0 px, so the slider did nothing).
     val blurPx = WallpaperStore.blur.value * MAX_BLUR_PX
     val brightness = WallpaperStore.brightness.value
-    val dim = if (dark) 0.35f else 0f
+    // Light mode gets a translucent white scrim so widgets stay readable over
+    // bright wallpapers; dark mode keeps its black dim.
+    val scrim = if (dark) Color.Black.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.5f)
 
     Image(
         bitmap = bitmap.asImageBitmap(),
@@ -89,10 +85,8 @@ fun WallpaperLayer(dark: Boolean) {
                 }
             }
     )
-    if (dim > 0f) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(color = Color.Black.copy(alpha = dim))
-        }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRect(color = scrim)
     }
 }
 
@@ -113,6 +107,25 @@ private fun decodeScaled(context: android.content.Context, path: String): Bitmap
         options.inSampleSize = sample
         BitmapFactory.decodeFile(path, options)
     }.getOrNull()
+}
+
+/** Decodes the wallpaper at screen scale and applies the crop rectangle. */
+private fun decodeAndCrop(context: android.content.Context, path: String, crop: CropRect): Bitmap? {
+    val decoded = decodeScaled(context, path) ?: return null
+    val cropW = (decoded.width * crop.widthFraction).toInt().coerceAtLeast(1)
+    val cropH = (decoded.height * crop.heightFraction).toInt().coerceAtLeast(1)
+    if (cropW < decoded.width || cropH < decoded.height) {
+        val cropped = Bitmap.createBitmap(
+            decoded,
+            (decoded.width * crop.left).toInt(),
+            (decoded.height * crop.top).toInt(),
+            cropW,
+            cropH
+        )
+        if (cropped != decoded) decoded.recycle()
+        return cropped
+    }
+    return decoded
 }
 
 // ---------------------------------------------------------------------------

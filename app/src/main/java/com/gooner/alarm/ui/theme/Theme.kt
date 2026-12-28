@@ -1,5 +1,6 @@
 package com.gooner.alarm.ui.theme
 
+import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -10,13 +11,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowInsetsControllerCompat
 import com.gooner.alarm.R
 
 val AlarmLightColors = lightColorScheme(
@@ -464,6 +468,20 @@ fun AlarmTheme(
         AppFont.SERIF -> FontFamily.Serif
         AppFont.MONO -> FontFamily.Monospace
         AppFont.SYSTEM -> FontFamily.SansSerif
+    }
+    // The window background follows the OS night mode, which can contradict the
+    // in-app theme (a light app over a dark system backdrop). Force it to the
+    // resolved scheme background and keep it live, and match the status-bar
+    // icon color to the same decision.
+    val activity = LocalContext.current as? Activity
+    DisposableEffect(activity, scheme.background, dark) {
+        val window = activity?.window
+        if (window != null) {
+            window.decorView.setBackgroundColor(scheme.background.toArgb())
+            WindowInsetsControllerCompat(window, window.decorView)
+                .isAppearanceLightStatusBars = !dark
+        }
+        onDispose { }
     }
     MaterialTheme(
         colorScheme = scheme,
