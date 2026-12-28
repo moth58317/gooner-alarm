@@ -3,6 +3,7 @@ package com.gooner.alarm
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -42,6 +44,7 @@ import kotlinx.coroutines.launch
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
 import com.gooner.alarm.data.SleepStore
+import com.gooner.alarm.sleep.SleepState
 import com.gooner.alarm.ui.AboutScreen
 import com.gooner.alarm.ui.AppBackgroundLayer
 import com.gooner.alarm.ui.DebugAlarmSpec
@@ -166,6 +169,12 @@ private fun AlarmAppRoot(
         }
     }
 
+    // Hardware/gesture back returns to Alarms from the taskbar routes.
+    // Sub-routes (editor, permissions, about, file browser) handle their own back.
+    BackHandler(enabled = route == ROUTE_SLEEP || route == ROUTE_SETTINGS) {
+        route = ROUTE_HOME
+    }
+
     val systemDark = isSystemInDarkTheme()
     val dark = when (val mode = ThemeStore.mode.value) {
         ThemeMode.LIGHT -> false
@@ -199,7 +208,11 @@ private fun AlarmAppRoot(
                         PICK_AMBIENCE -> {
                             scope.launch {
                                 val imported = SleepStore.importAudio(context, uri)
-                                if (imported != null) SleepStore.setCustom(context, imported.first, imported.second)
+                                if (imported != null) {
+                                    SleepStore.setCustom(context, imported.first, imported.second)
+                                    // Play the new file live if a session is tracking.
+                                    SleepState.applyAmbience()
+                                }
                             }
                         }
                         else -> scope.launch {
@@ -244,7 +257,6 @@ private fun AlarmAppRoot(
                     route = ROUTE_EDITOR
                 },
                 onOpenPermissions = { route = ROUTE_PERMISSIONS },
-                onOpenSettings = { route = ROUTE_SETTINGS },
                 tabBar = { BottomTaskbar(active = ROUTE_HOME, onTab = { route = it }) }
             )
         }
@@ -262,7 +274,9 @@ private fun BottomTaskbar(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 6.dp, horizontal = 12.dp),
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(vertical = 6.dp, horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             TabButton(Icons.Rounded.Alarm, "Alarms", ROUTE_HOME, active, onTab)

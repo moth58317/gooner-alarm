@@ -38,19 +38,18 @@ class AmbiencePlayer(context: Context) {
     @Volatile private var running = false
     @Volatile private var gain = 0.6f
 
-    /** Starts the configured sound. A custom file always wins over the enum. */
+    /** Starts the configured sound. SILENT always wins; otherwise a custom file wins over the enum. */
     fun play(ambience: SleepStore.Ambience, customFile: String?, volumePercent: Int) {
         synchronized(lock) {
             stopInternal()
             gain = volumePercent.coerceIn(0, 100) / 100f
+            if (ambience == SleepStore.Ambience.SILENT) return
             val file = customFile?.takeIf { File(it).exists() }
             if (file != null) {
                 playFile(file)
                 return
             }
-            if (ambience != SleepStore.Ambience.SILENT) {
-                startGenerator(ambience)
-            }
+            startGenerator(ambience)
         }
     }
 
@@ -126,6 +125,12 @@ class AmbiencePlayer(context: Context) {
             Log.w(TAG, "Could not create AudioTrack; ambience not started")
             return
         }
+        if (created.state != AudioTrack.STATE_INITIALIZED) {
+            // Constructing without throwing doesn't guarantee initialization.
+            Log.w(TAG, "AudioTrack not initialized; ambience not started")
+            runCatching { created.release() }
+            return
+        }
         track = created
         running = true
         created.play()
@@ -169,6 +174,8 @@ private class NoiseGenerator(private val ambience: SleepStore.Ambience, private 
     // Filters for rain/ocean.
     private var lowPass = 0.0
     private var brown = 0.0
+    private var highPass = 0.0
+    private var dropEnv = 0.0 // envelope of the current droplet tick
     private var tick = 0.0 // sample index in seconds
 
     fun next(): Double {
@@ -190,15 +197,29 @@ private class NoiseGenerator(private val ambience: SleepStore.Ambience, private 
             }
 
             SleepStore.Ambience.RAIN -> {
-                lowPass += 0.12 * (white - lowPass)
-                val swell = 0.75 + 0.25 * sin(2.0 * Math.PI * 0.18 * tick)
-                lowPass * 2.2 * swell
+                // Soft low-passed hiss as the steady rain bed.
+                lowPass += 0.18 * (white - lowPass)
+                // Patter shimmer from a few slow incommensurate modulators,
+                // which gives rain its characteristic flickering texture.
+                val patter = 0.70 + 0.30 * (
+                    0.5 * sin(2.0 * Math.PI * 3.1 * tick) +
+                        0.5 * sin(2.0 * Math.PI * 5.7 * tick + 1.3)
+                )
+                // Occasional droplet ticks with a short decaying envelope.
+                if (random.nextDouble() < 0.0004) dropEnv = 0.8 + random.nextDouble() * 0.4
+                dropEnv *= 0.9994
+                (lowPass * 2.0 * patter + white * dropEnv * 0.35).coerceIn(-1.0, 1.0)
             }
 
             SleepStore.Ambience.OCEAN -> {
                 brown = (brown + white * 0.03) * 0.996
-                val swell = 0.5 + 0.5 * sin(2.0 * Math.PI * tick / 8.0)
-                brown * (0.35 + 1.6 * swell)
+                // Asymmetric swell: quick rise, long decay — like a real wave set.
+                val phase = (tick % 8.0) / 8.0
+                val rise = if (phase < 0.3) phase / 0.3 else 1.0 - (phase - 0.3) / 0.7
+                val swell = rise * rise
+                // Surf hiss rides along with the wave peaks.
+                highPass += 0.35 * (white - highPass)
+                (brown * (0.3 + 1.5 * swell) + highPass * 0.45 * swell).coerceIn(-1.0, 1.0)
             }
 
             SleepStore.Ambience.FAN -> {

@@ -38,6 +38,20 @@ class SpeechAnnouncer(context: Context) {
         runCatching { tts?.stop() }
     }
 
+    /**
+     * Fire-and-forget preview of one line, used by the editor's sample buttons.
+     * Flushes anything currently queued first so repeated presses replace it.
+     */
+    fun previewLine(line: String) {
+        val engine = tts
+        if (!ready || engine == null || line.isBlank()) return
+        pending.set(0)
+        runCatching {
+            engine.stop()
+            engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, "sample-preview")
+        }
+    }
+
     fun shutdown() {
         runCatching {
             tts?.stop()

@@ -245,9 +245,10 @@ fun PermissionsScreen(onBack: () -> Unit) {
             PermissionCard(
                 icon = Icons.Rounded.MyLocation,
                 title = "Location",
-                description = "Used only to fetch the weather that the alarm speaks out loud before it rings. Coarse location is enough.",
+                description = "Optional. Used only to fetch the weather that the alarm speaks out loud " +
+                    "before it rings, when no city was chosen in Settings. Coarse location is enough.",
                 granted = status.location,
-                badge = "For spoken weather",
+                badge = "Optional",
                 actionLabel = "Allow location",
                 onAction = {
                     if (!askedLocation) {

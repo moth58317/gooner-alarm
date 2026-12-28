@@ -16,19 +16,20 @@ APK on any `v*` tag.
 | M3 | Time-window editor (start/end/interval/repeat days, overnight windows) | ✅ done |
 | M4 | Ringing stack: `RingService` (FGS), `RingActivity` (full-screen over lock screen), `AlarmPlayer`, notification actions | ✅ done, verified |
 | M5 | QR dismissal: generated QR dialog, CameraX+ZXing scanner, gallery fallback, Off/Any/My-code modes | ✅ done, verified |
-| M6 | Reliability: reboot reschedule, permissions screen, 1,000-alarm stress, final APK | ✅ done, verified |
+| M6 | Reliability: reboot reschedule, permissions screen, large-alarm stress, final APK | ✅ done, verified |
 | M7 | Theme system: 8 palettes × light/dark/pure-black, Settings screen (mode + gallery + toggles) | ✅ done, verified (v1.1) |
 | M8 | Custom seed color (hue+saturation sliders, derived secondary/tertiary) + app font selector incl. bundled Maple Mono | ✅ done (v1.2) |
 | M9 | Custom-color coherence (+120°/+210° rotations kept in-family) + FilterChip selector rows | ✅ done (v1.3) |
 | M10 | Wallpaper under all widgets (blur/brightness, ring-screen checkbox) + background overlay effects + About screen + QR download + bottom taskbar + 12h toggle | ✅ done (v1.4) |
 | M11 | Alarm audio features: defaults store + "use defaults", gentle volume ramp, spoken time/weather/label reminders, extra-loud burst, Settings sample buttons | ✅ done, verified (v1.5) |
 | M12 | Sleep tab: mic-based sleep tracking (foreground service, RMS quietness score, session history) + runtime-generated ambience sounds | ✅ done, verified (v1.5) |
+| M13 | Post-v1.5 device-feedback patch: back navigation + taskbar placement, wallpaper blur/crop/pickers/speed, editor samples + direct QR download, ambience realism/volume/silent, sleep calendar + stage breakdown, city-first weather | ✅ done (patch on top of v1.5, not yet released) |
 
 ## Key architecture decisions
 
 - **One system alarm at a time.** `AlarmManager.setAlarmClock()` holds exactly one
   `RTC_WAKEUP` for the next due ring. `RingService` queues further due alarms itself
-  (window slots, snooze chains) — verified with 1,000 alarms → 1 registered alarm.
+  (window slots, snooze chains) — verified with a large alarm set → 1 registered alarm.
 - **Window alarms are a single DB row** (`scheduleType=WINDOW` + start/end minutes +
   interval). Slots are computed at fire time, not stored. Example 06:00–07:00 @5 min
   rings 13 times including 07:00; overnight windows supported; auto-disable at window end.
@@ -93,6 +94,44 @@ APK on any `v*` tag.
 - **Permission tiers (v1.5):** `PermissionsScreen` splits critical (notifications, exact
   alarm, full-screen) from optional (microphone, location); optional cards are excluded
   from `PermissionStatus.allOk`. RECORD_AUDIO is requested only when tracking starts.
+- **Post-v1.5 patch (M13, unreleased):**
+  - Navigation: `BackHandler` in `MainActivity` sends Android back from Sleep/Settings to
+    the Alarms tab; `navigationBarsPadding()` keeps the bottom taskbar above the system
+    nav buttons; the redundant top-right gear icon was removed from Home.
+  - Wallpaper rendering: `WallpaperStore.blur` (0..1) is converted to pixels in
+    `BackgroundLayer` (`MAX_BLUR_PX = 48f`) — the old code multiplied dp, which did
+    nothing visible. Crop is two prefs (`wallpaper_crop_top`/`wallpaper_crop_bottom`,
+    each 0..0.5) applied via `Bitmap.createBitmap` after decode; brightness floor 0.05
+    enforced in `load`/`setBrightness`; pure-black shows an error-colored notice when a
+    wallpaper exists.
+  - Effect speed: pref `background_effect_speed` (0.5..2, default 1) divides
+    `LOOP_SECONDS` in `EffectsLayer`; sakura petals and galaxy particles are bigger and
+    denser. Slider only shown when an effect is selected.
+  - Picker: Settings sheet offers "Browse files" (in-app `FileBrowserScreen`, image-only)
+    and "Browse in another app" via `ActivityResultContracts.OpenDocument` with
+    `arrayOf("image/*")` (Drive/gallery/etc.). The unused `PickVisualMedia` launcher was
+    removed.
+  - Editor samples: per-control play/stop for time/weather/label via a single
+    `activeSample` state; `SpeechAnnouncer.previewLine` flushes the queue;
+    `DisposableEffect` stops speech on dispose. Editor QR row gains a direct
+    "Download PNG" button (`QrCodeUtils.generate`/`saveToDownloads`/`fileNameFor`).
+  - Ambience: `AmbiencePlayer.play` checks SILENT before any custom-file lookup (truly
+    silent); rain = low-passed hiss + incommensurate sin modulators (3.1/5.7 Hz) +
+    droplet ticks; ocean = brown noise + asymmetric 8 s swell + high-passed surf hiss on
+    wave peaks. `SleepState.ambiencePlayer` (`@JvmField @Volatile`, nullable) is
+    published by `SleepService` onCreate/onDestroy so the Sleep slider adjusts the live
+    player. `AmbienceRow` is a single-row `LazyRow`.
+  - Sleep stages: DB v3 (`MIGRATION_2_3` adds `stages TEXT` to `sleep_sessions`).
+    `SleepService` buckets mic RMS into 30-min averages; UI maps quiet `<0.03` → deep,
+    `0.03..0.06` → REM, `>0.06` → awake (not clinical). Sleep report is a month calendar
+    tinted per night by quality; tapping a day shows an inline stage breakdown. No
+    real-time quality during tracking (neutral dial, "scoring your night…").
+  - Weather: city-first. New `data/WeatherStore.kt` (prefs `alarm_weather`:
+    city_name/city_lat/city_lon, observable states) stores a city geocoded via
+    Open-Meteo (`searchCities` + `CityMatch`). `WeatherService.currentWeatherSentence`
+    uses city coords when set, else device location (permission optional); 30-min cache
+    keyed by rounded lat/lon. Settings gets a "Weather city" row with a search dialog
+    and a "Use location" fallback button.
 
 ## Verified end-to-end (emulator `alarm_test`, API 35, lock screen enabled)
 
@@ -102,8 +141,8 @@ APK on any `v*` tag.
 4. **Window alarm**: slots ring at interval, last slot, auto-disable after window — `09`–`11`
 5. **QR modes**: generated-QR ring + scanner, wrong code rejected while ringing, QR dismiss → home — `12`–`15b`, `17`; Any-QR ring + dismiss — `18`, `19`; My-code dialog — `20`, `21`
 6. **Notification actions** (Snooze 5 min / Dismiss) work from shade — `24`, `25`
-7. **1,000 alarms**: home renders + search bar; exactly ONE system alarm registered — `22`
-8. **Search filter**: "90" → "20 of 1000" — `23_search_filtered.png`
+7. **Large alarm set**: home renders + search bar; exactly ONE system alarm registered — `22`
+8. **Search filter**: query narrows the list and the count updates — `23_search_filtered.png`
 9. **Reboot reschedule**: after `adb reboot`, `RescheduleReceiver` re-registers the single `RTC_WAKEUP`; alarm still shows in app — `26_after_reboot.png`
 10. **Permissions screen**: missing state with Allow button + all-granted state — `27_permissions_missing.png`, `27_permissions_screen.png`
 11. **v1.5 defaults section + samples** (Settings): volume/vibrate/snooze chips, gentle ramp, TTS×3, loud burst, and the Gentle/Loud/Default/Speak sample buttons all run without crashing.
@@ -122,8 +161,8 @@ Key UI screens were **re-taken in the dark violet theme** (marked ◆):
 - ◆ `12_ring_qr_generated.png` — ring screen in My-code QR mode
 - ◆ `13b_scanner_camera_ready.png` — QR scanner camera UI
 - ◆ `20_editor_generated_qr_top.png`, ◆ `21_my_code_dialog.png` — editor + generated QR dialog
-- ◆ `22_home_1000_alarms.png` — 1,000-alarm stress
-- ◆ `23_search_filtered.png` — search filter ("206" → "1 of 1000")
+- ◆ `22_home_1000_alarms.png` — stress-test home with a large alarm set
+- ◆ `23_search_filtered.png` — search filter screenshot
 - ◆ `27_permissions_screen.png` — setup & permissions, all granted
 
 Remaining shots are from the earlier (pre-violet) theme run and document flow behavior:

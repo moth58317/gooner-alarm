@@ -5,8 +5,10 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -32,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -68,6 +75,10 @@ import com.gooner.alarm.data.SleepStore
 import com.gooner.alarm.sleep.SleepService
 import com.gooner.alarm.sleep.SleepState
 import java.text.DateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.Date
 import kotlin.math.PI
 import kotlin.math.sin
@@ -89,7 +100,6 @@ fun SleepScreen(
 
     val tracking by SleepState.tracking.collectAsStateWithLifecycle()
     val micLevel by SleepState.micLevel.collectAsStateWithLifecycle()
-    val quality by SleepState.quality.collectAsStateWithLifecycle()
     val noiseEvents by SleepState.noiseEvents.collectAsStateWithLifecycle()
     val startedAt by SleepState.startedAt.collectAsStateWithLifecycle()
 
@@ -108,11 +118,16 @@ fun SleepScreen(
     }
 
     LaunchedEffect(Unit) {
-        // Service may already be tracking after a process restart; reflect that.
+        // A session may still be open after a process restart (update, reboot).
+        // Reflect it and restart the service so the mic loop matches the UI.
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             == PackageManager.PERMISSION_GRANTED) {
             val active = runCatching { container.database.sleepSessionDao().getActive() }.getOrNull()
-            if (active != null) SleepState.setTracking(true, active.startedAt)
+            if (active != null) {
+                if (!SleepState.tracking.value) SleepState.setTracking(true, active.startedAt)
+                // No-op when the service is already tracking; resumes it otherwise.
+                SleepService.start(context)
+            }
         }
     }
 
@@ -137,7 +152,7 @@ fun SleepScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp)
         ) {
-            item { QualityCard(tracking = tracking, quality = quality, noiseEvents = noiseEvents, startedAt = startedAt, micLevel = micLevel) }
+            item { QualityCard(tracking = tracking, noiseEvents = noiseEvents, startedAt = startedAt, micLevel = micLevel) }
 
             item {
                 if (tracking) {
@@ -211,7 +226,12 @@ fun SleepScreen(
                         )
                         Slider(
                             value = SleepStore.ambienceVolume.value.toFloat(),
-                            onValueChange = { SleepStore.setAmbienceVolume(context, it.toInt()) },
+                            onValueChange = {
+                                val v = it.toInt()
+                                SleepStore.setAmbienceVolume(context, v)
+                                // Live-adjust the running player, not just the stored value.
+                                SleepState.ambiencePlayer?.setVolumePercent(v)
+                            },
                             valueRange = 0f..100f,
                             steps = 19
                         )
@@ -236,7 +256,10 @@ fun SleepScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(onClick = { SleepStore.setAmbience(context, SleepStore.ambience.value) }) {
+                                TextButton(onClick = {
+                                    SleepStore.setAmbience(context, SleepStore.ambience.value)
+                                    SleepState.applyAmbience()
+                                }) {
                                     Text("Clear")
                                 }
                             }
@@ -258,41 +281,7 @@ fun SleepScreen(
                 }
             }
 
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.GraphicEq,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.size(10.dp))
-                            Text(
-                                text = "Sleep report",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        val completed = sessions.filter { it.endedAt != null }
-                        if (completed.isEmpty()) {
-                            Text(
-                                text = "No tracked nights yet. Tap “Track my sleep” before bed.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            completed.take(20).forEach { session -> SessionRow(session) }
-                        }
-                    }
-                }
-            }
+            item { SleepReportCard(sessions) }
         }
 
         if (showFirstRunDialog) {
@@ -318,11 +307,10 @@ fun SleepScreen(
     }
 }
 
-/** Big dial showing live quietness while tracking, plus a mic-reactive wave. */
+/** Big dial with a mic-reactive wave; quality is scored only after the session ends. */
 @Composable
 private fun QualityCard(
     tracking: Boolean,
-    quality: Int,
     noiseEvents: Int,
     startedAt: Long?,
     micLevel: Float
@@ -340,17 +328,16 @@ private fun QualityCard(
                 modifier = Modifier.size(180.dp),
                 contentAlignment = Alignment.Center
             ) {
-                QualityDial(quality = quality, tracking = tracking)
+                QualityDial(tracking = tracking)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (tracking) "$quality" else "--",
+                        text = if (tracking) "···" else "--",
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (tracking) qualityColor(quality)
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "sleep quality",
+                        text = if (tracking) "scoring your night…" else "sleep quality",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -375,16 +362,21 @@ private fun QualityCard(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            MicWave(active = tracking, level = micLevel, tint = qualityColor(quality))
+            MicWave(
+                active = tracking,
+                level = micLevel,
+                tint = if (tracking) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
-/** Circular progress dial around the quality number. */
+/** Neutral ring; the quality score is only revealed when tracking stops. */
 @Composable
-private fun QualityDial(quality: Int, tracking: Boolean) {
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val progressColor = qualityColor(quality)
+private fun QualityDial(tracking: Boolean) {
+    val trackColor = if (tracking) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+    else MaterialTheme.colorScheme.surfaceContainerHighest
     Canvas(modifier = Modifier.size(180.dp)) {
         val stroke = 12.dp.toPx()
         val inset = stroke / 2
@@ -397,17 +389,6 @@ private fun QualityDial(quality: Int, tracking: Boolean) {
             size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Round)
         )
-        if (tracking) {
-            drawArc(
-                color = progressColor,
-                startAngle = -90f,
-                sweepAngle = 3.6f * quality.coerceIn(0, 100),
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Round)
-            )
-        }
     }
 }
 
@@ -421,44 +402,49 @@ private fun qualityColor(quality: Int): Color = when {
 @Composable
 private fun MicWave(active: Boolean, level: Float, tint: Color) {
     val animatedTint by animateColorAsState(if (active) tint else MaterialTheme.colorScheme.onSurfaceVariant, label = "waveTint")
-    val amplitude = level.coerceIn(0f, 1f)
+    // RMS values are small in a quiet room; sqrt makes the wave visibly reactive.
+    val amplitude = (level.coerceIn(0f, 1f)).let { kotlin.math.sqrt(it) * 1.2f }.coerceIn(0f, 1f)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
     ) {
         val baseY = size.height / 2f
-        val waveCount = 3
-        for (w in 0 until waveCount) {
-            val phase = w * 0.9
-            val amp = baseY * (0.12f + 0.55f * amplitude) * (1f - w * 0.25f)
+        val steps = 96
+        // Main thin wave plus a faint echo wave for depth.
+        for (w in 0 until 2) {
+            val amp = baseY * (0.06f + 0.9f * amplitude) * (1f - w * 0.45f)
+            val freq = 2.2f + w
             val path = Path()
-            val steps = 64
             for (i in 0..steps) {
                 val x = size.width * i / steps.toFloat()
-                val y = (baseY + amp * sin(2.0 * PI * (i.toFloat() / steps) * (1.5f + w) + phase)).toFloat()
+                val y = (baseY + amp * sin(2.0 * PI * (i.toFloat() / steps) * freq + w * 1.2)).toFloat()
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             drawPath(
                 path = path,
-                color = animatedTint.copy(alpha = 0.9f - w * 0.25f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                color = animatedTint.copy(alpha = 0.9f - w * 0.45f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
             )
         }
     }
 }
 
-/** Ambience chips: silent + the four synthesised sounds. */
+/** Ambience chips in one scrollable row: silent + the synthesised sounds. */
 @Composable
 private fun AmbienceRow(context: android.content.Context) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SleepStore.Ambience.entries.forEach { option ->
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(SleepStore.Ambience.entries.toList()) { option ->
             val selected = SleepStore.customPath.value == null && SleepStore.ambience.value == option
             FilterChip(
                 selected = selected,
-                onClick = { SleepStore.setAmbience(context, option) },
+                onClick = {
+                    SleepStore.setAmbience(context, option)
+                    // Switch the sound live while a session is tracking.
+                    SleepState.applyAmbience()
+                },
                 shape = RoundedCornerShape(50),
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -482,55 +468,236 @@ private val SleepStore.Ambience.label: String
         SleepStore.Ambience.FAN -> "Fan"
     }
 
+/**
+ * Calendar of tracked nights. Each night with a session is tinted by its
+ * quality; tapping a night reveals that night's quality plus a rough
+ * deep/REM/awake stage breakdown derived from the recorded quietness buckets.
+ */
 @Composable
-private fun SessionRow(session: SleepSession) {
+private fun SleepReportCard(sessions: List<SleepSession>) {
+    val completed = sessions.filter { it.endedAt != null }
+    val zone = ZoneId.systemDefault()
+    // Keep the best-quality session per night so an interrupted
+    // session can't mask a real one tracked the same evening.
+    val byDate = HashMap<LocalDate, SleepSession>()
+    for (session in completed) {
+        val date = Instant.ofEpochMilli(session.startedAt).atZone(zone).toLocalDate()
+        val existing = byDate[date]
+        if (existing == null || session.quality > existing.quality) {
+            byDate[date] = session
+        }
+    }
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDay by remember { mutableStateOf<LocalDate?>(null) }
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(session.startedAt)),
-                    style = MaterialTheme.typography.titleSmall
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
                 )
-                val duration = session.endedAt?.minus(session.startedAt)
-                val subtitle = buildString {
-                    if (duration != null && duration > 0) {
-                        val hours = duration / (1000 * 60 * 60)
-                        val minutes = (duration / (1000 * 60)) % 60
-                        append("${hours}h ${minutes}m")
-                    } else {
-                        append("Started ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.startedAt))}")
-                    }
-                    session.ambience?.let { append(" · $it") }
+                Spacer(Modifier.size(10.dp))
+                Text(
+                    text = "Sleep report",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { month = month.minusMonths(1) }) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month")
                 }
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = month.monthName() + " " + month.year,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                IconButton(onClick = { month = month.plusMonths(1) }) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row {
+                listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su").forEach { d ->
+                    Text(
+                        text = d,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            val offset = (month.atDay(1).dayOfWeek.value - 1) % 7
+            val daysInMonth = month.lengthOfMonth()
+            val weeks = (offset + daysInMonth + 6) / 7
+            for (w in 0 until weeks) {
+                Row(Modifier.padding(vertical = 2.dp)) {
+                    for (i in 0 until 7) {
+                        val dayIndex = w * 7 + i - offset + 1
+                        val isBlank = dayIndex < 1 || dayIndex > daysInMonth
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!isBlank) {
+                                val date = month.atDay(dayIndex)
+                                val session = byDate[date]
+                                val selected = selectedDay == date
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = when {
+                                        session != null && selected ->
+                                            qualityColor(session.quality).copy(alpha = 0.9f)
+                                        session != null ->
+                                            qualityColor(session.quality).copy(alpha = 0.28f)
+                                        else -> Color.Transparent
+                                    },
+                                    border = if (session != null) {
+                                        BorderStroke(1.dp, qualityColor(session.quality).copy(alpha = 0.6f))
+                                    } else null,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clickable(enabled = session != null) {
+                                            selectedDay = if (selected) null else date
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "$dayIndex",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (session != null && selected) Color.White
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val selected = selectedDay?.let { byDate[it] }
+            if (selected != null) {
+                Spacer(Modifier.height(12.dp))
+                NightDetail(selected)
+            } else if (completed.isEmpty()) {
+                Text(
+                    text = "No tracked nights yet. Tap “Track my sleep” before bed.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            Text(
-                text = "${session.quality}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = qualityColor(session.quality)
-            )
-            Spacer(Modifier.size(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
+            } else {
                 Text(
-                    text = "${session.noiseEvents} noise",
+                    text = "Tap a highlighted night to see its stages.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
         }
+    }
+}
+
+private fun YearMonth.monthName(): String =
+    java.time.format.DateTimeFormatter.ofPattern("MMMM").withLocale(java.util.Locale.getDefault())
+        .format(this.atDay(1))
+
+/** Quality, duration and a rough deep/REM/awake breakdown for one night. */
+@Composable
+private fun NightDetail(session: SleepSession) {
+    val duration = session.endedAt?.minus(session.startedAt)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                text = DateFormat.getDateInstance(DateFormat.MEDIUM)
+                    .format(Date(session.startedAt)),
+                style = MaterialTheme.typography.titleSmall
+            )
+            val subtitle = buildString {
+                if (duration != null && duration > 0) {
+                    append("${duration / (1000 * 60 * 60)}h ${(duration / (1000 * 60)) % 60}m · ")
+                }
+                append("${session.noiseEvents} noise events")
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            StageBreakdown(session.stages)
+        }
+    }
+}
+
+/** Rough stage proportions from the recorded RMS buckets (not clinical). */
+@Composable
+private fun StageBreakdown(stages: String?) {
+    val buckets = stages?.split(",")?.mapNotNull { it.toDoubleOrNull() } ?: emptyList()
+    if (buckets.isEmpty()) {
+        Text(
+            text = "No stage data for this night (tracked before this update).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+    // Quiet buckets count as deep, mid as REM, noisy as awake.
+    val deep = buckets.count { it < 0.03 }
+    val rem = buckets.count { it in 0.03..0.06 }
+    val awake = buckets.count { it > 0.06 }
+    val total = buckets.size
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .clip(RoundedCornerShape(6.dp))
+    ) {
+        // weight(0f) throws, so only draw stages that actually occurred.
+        val segments = listOf(
+            deep to Color(0xFF3D6FD6),
+            rem to Color(0xFF7A5BD0),
+            awake to Color(0xFFD98A3C)
+        )
+        for ((count, color) in segments) {
+            if (count > 0) {
+                Box(Modifier.weight(count.toFloat()).background(color))
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        StageLegend("Deep", deep, total, Color(0xFF3D6FD6))
+        StageLegend("REM", rem, total, Color(0xFF7A5BD0))
+        StageLegend("Awake", awake, total, Color(0xFFD98A3C))
+    }
+}
+
+@Composable
+private fun StageLegend(label: String, count: Int, total: Int, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(color)
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = "$label ${(count * 100 / total.coerceAtLeast(1))}%",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

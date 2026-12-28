@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.DarkMode
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -76,7 +79,9 @@ import androidx.compose.ui.unit.dp
 import com.gooner.alarm.AlarmApp
 import com.gooner.alarm.BuildConfig
 import com.gooner.alarm.data.DefaultsStore
+import com.gooner.alarm.data.WeatherStore
 import com.gooner.alarm.ring.AlarmPlayer
+import com.gooner.alarm.speech.CityMatch
 import com.gooner.alarm.ui.theme.AlarmPalette
 import com.gooner.alarm.ui.theme.AppFont
 import com.gooner.alarm.ui.theme.BackgroundEffect
@@ -103,13 +108,17 @@ fun SettingsScreen(
     val font = ThemeStore.font.value
 
     var showPickerSheet by remember { mutableStateOf(false) }
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+    // System document picker: lets the user reach Google Drive, galleries and
+    // any other app that shares images ("browse in another app", like Discord).
+    val documentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val path = WallpaperStore.import(context, uri)
-                WallpaperStore.setWallpaper(context, path)
+                runCatching {
+                    val path = WallpaperStore.import(context, uri)
+                    WallpaperStore.setWallpaper(context, path)
+                }
             }
         }
     }
@@ -324,6 +333,16 @@ fun SettingsScreen(
                                 }
                             )
                         }
+                        if (ThemeStore.pureBlack.value) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Pure-black mode is on, so the wallpaper is currently inactive. " +
+                                    "Turn pure-black off to see it again.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(
@@ -367,9 +386,60 @@ fun SettingsScreen(
                     Slider(
                         value = WallpaperStore.brightness.value,
                         onValueChange = { WallpaperStore.setBrightness(context, it) },
-                        valueRange = 0.2f..1f,
+                        valueRange = 0.05f..1f,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (WallpaperStore.wallpaper.value.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Crop from top",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${(WallpaperStore.cropTop.value * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Slider(
+                            value = WallpaperStore.cropTop.value,
+                            onValueChange = {
+                                WallpaperStore.setCrop(context, it, WallpaperStore.cropBottom.value)
+                            },
+                            valueRange = 0f..0.5f,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Crop from bottom",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${(WallpaperStore.cropBottom.value * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Slider(
+                            value = WallpaperStore.cropBottom.value,
+                            onValueChange = {
+                                WallpaperStore.setCrop(context, WallpaperStore.cropTop.value, it)
+                            },
+                            valueRange = 0f..0.5f,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -443,6 +513,32 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                    if (WallpaperStore.effect.value != BackgroundEffect.NONE) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Animation speed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${WallpaperStore.effectSpeed.value}×",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Slider(
+                            value = WallpaperStore.effectSpeed.value,
+                            onValueChange = { WallpaperStore.setEffectSpeed(context, it) },
+                            valueRange = 0.5f..2f,
+                            steps = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -654,11 +750,7 @@ fun SettingsScreen(
                         .padding(bottom = 16.dp)
                         .clickable {
                             showPickerSheet = false
-                            photoPicker.launch(
-                                androidx.activity.result.PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
-                            )
+                            documentPicker.launch(arrayOf("image/*"))
                         }
                 ) {
                     Row(
@@ -666,14 +758,14 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            Icons.Rounded.Image,
+                            Icons.Rounded.OpenInNew,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Pick from photos",
+                            text = "Browse in another app (Drive, gallery…)",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -825,6 +917,7 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
             }
             DefaultsRow("Speak the time before ringing", speakTime) { DefaultsStore.setSpeakTime(context, it) }
             DefaultsRow("Speak the weather before ringing", speakWeather) { DefaultsStore.setSpeakWeather(context, it) }
+            WeatherCityRow(context)
             DefaultsRow("Speak the alarm label before ringing", speakLabel) { DefaultsStore.setSpeakLabel(context, it) }
             DefaultsRow("Extra-loud burst after 30s", loudBurst) { DefaultsStore.setLoudBurst(context, it) }
 
@@ -857,13 +950,141 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                 Text("Speak sample", fontWeight = FontWeight.SemiBold)
             }
             Text(
-                text = "Spoken weather also needs the location permission (Setup → Permissions).",
+                text = "Spoken weather uses the city chosen above, or your device location " +
+                    "(Setup → Permissions) when no city is set.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
     }
+}
+
+/** Shows the chosen weather city and opens the picker; location stays optional. */
+@Composable
+private fun WeatherCityRow(context: android.content.Context) {
+    var showDialog by remember { mutableStateOf(false) }
+    val city = WeatherStore.city.value
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 4.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Weather city",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (city != null) "Using $city"
+                else "Using your device location (permission optional)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        OutlinedButton(onClick = { showDialog = true }, shape = RoundedCornerShape(50)) {
+            Text(if (city != null) "Change" else "Choose city")
+        }
+        if (city != null) {
+            TextButton(onClick = { WeatherStore.clearCity(context) }) {
+                Text("Use location")
+            }
+        }
+    }
+    if (showDialog) {
+        CityPickerDialog(onDismiss = { showDialog = false })
+    }
+}
+
+/** Search a city by name (Open-Meteo geocoding) and pick one from the results. */
+@Composable
+private fun CityPickerDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val weather = (context.applicationContext as AlarmApp).container.weather
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<CityMatch>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose your weather city") },
+        text = {
+            Column(Modifier.width(320.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("City name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            searching = true
+                            scope.launch {
+                                results = weather.searchCities(query)
+                                searched = true
+                                searching = false
+                            }
+                        },
+                        enabled = query.isNotBlank() && !searching,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text("Search")
+                    }
+                    TextButton(onClick = {
+                        WeatherStore.clearCity(context)
+                        onDismiss()
+                    }) {
+                        Text("Use device location")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                when {
+                    searching -> Text(
+                        text = "Searching…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    searched && results.isEmpty() -> Text(
+                        text = "No matches — try another spelling.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> results.forEach { match ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .clickable {
+                                    WeatherStore.setCity(context, match.name, match.latitude, match.longitude)
+                                    onDismiss()
+                                }
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(match.name, style = MaterialTheme.typography.titleSmall)
+                                if (match.detail.isNotEmpty()) {
+                                    Text(
+                                        text = match.detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 @Composable

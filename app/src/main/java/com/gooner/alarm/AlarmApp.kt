@@ -6,6 +6,7 @@ import com.gooner.alarm.data.AlarmDatabase
 import com.gooner.alarm.data.AlarmRepository
 import com.gooner.alarm.data.DefaultsStore
 import com.gooner.alarm.data.SleepStore
+import com.gooner.alarm.data.WeatherStore
 import com.gooner.alarm.ring.RingNotifications
 import com.gooner.alarm.schedule.AlarmScheduler
 import com.gooner.alarm.speech.SpeechAnnouncer
@@ -24,6 +25,7 @@ class AlarmApp : Application() {
         super.onCreate()
         DefaultsStore.load(this)
         SleepStore.load(this)
+        WeatherStore.load(this)
         container = AppContainer(this)
         RingNotifications.createChannels(this)
         // Recover the schedule whenever the process starts (for example after an app update).

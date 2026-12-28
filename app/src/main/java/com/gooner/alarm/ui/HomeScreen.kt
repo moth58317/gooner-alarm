@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -79,7 +78,6 @@ fun HomeScreen(
     onNewAlarm: () -> Unit,
     onEditAlarm: (Long) -> Unit,
     onOpenPermissions: () -> Unit,
-    onOpenSettings: () -> Unit,
     tabBar: @Composable (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -143,12 +141,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "header") {
-                HomeHeader(
-                    now = now,
-                    hasAttention = !permissionStatus.criticalOk,
-                    onOpenPermissions = onOpenPermissions,
-                    onOpenSettings = onOpenSettings
-                )
+                HomeHeader(now = now)
             }
 
             item(key = "hero") {
@@ -251,7 +244,7 @@ fun HomeScreen(
 private fun rememberLazyListStateWithTop() = androidx.compose.foundation.lazy.rememberLazyListState()
 
 @Composable
-private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -> Unit, onOpenSettings: () -> Unit) {
+private fun HomeHeader(now: Long) {
     val hour = remember(now) {
         java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
     }
@@ -275,31 +268,6 @@ private fun HomeHeader(now: Long, hasAttention: Boolean, onOpenPermissions: () -
                 fontWeight = FontWeight.SemiBold
             )
             Text(text = "Alarm", style = MaterialTheme.typography.headlineLarge)
-        }
-        Box {
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            ) {
-                Icon(
-                    Icons.Rounded.Settings,
-                    contentDescription = "Settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (hasAttention) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
         }
     }
 }

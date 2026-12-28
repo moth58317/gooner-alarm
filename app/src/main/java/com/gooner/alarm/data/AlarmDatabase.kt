@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Alarm::class, SleepSession::class], version = 2, exportSchema = false)
+@Database(entities = [Alarm::class, SleepSession::class], version = 3, exportSchema = false)
 abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
     abstract fun sleepSessionDao(): SleepSessionDao
@@ -38,13 +38,20 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3: per-bucket quietness averages for the stage breakdown. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sleep_sessions ADD COLUMN stages TEXT")
+            }
+        }
+
         fun get(context: Context): AlarmDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AlarmDatabase::class.java,
                     "alarm.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

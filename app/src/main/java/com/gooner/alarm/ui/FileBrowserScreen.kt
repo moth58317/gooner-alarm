@@ -87,13 +87,22 @@ fun FileBrowserScreen(
 
     var currentDir by remember { mutableStateOf(root) }
     var category by remember { mutableStateOf(FileCategory.ALL) }
+    val pickableCategories = remember(acceptAudio) {
+        if (acceptAudio) listOf(FileCategory.ALL, FileCategory.AUDIO)
+        else listOf(FileCategory.ALL, FileCategory.IMAGES)
+    }
 
+    // Ask only for what this browser can actually pick: images for a
+    // wallpaper, images + audio for an ambience file.
     val storagePermissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(
-            Manifest.permission.READ_MEDIA_IMAGES,
-            Manifest.permission.READ_MEDIA_VIDEO,
-            Manifest.permission.READ_MEDIA_AUDIO
-        )
+        if (acceptAudio) {
+            arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_AUDIO
+            )
+        } else {
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        }
     } else {
         arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
@@ -187,7 +196,7 @@ fun FileBrowserScreen(
                     start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp
                 )
             ) {
-                items(FileCategory.entries) { option ->
+                items(pickableCategories) { option ->
                     FilterChip(
                         selected = category == option,
                         onClick = { category = option },

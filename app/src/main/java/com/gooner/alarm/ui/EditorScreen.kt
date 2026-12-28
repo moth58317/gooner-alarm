@@ -30,8 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -64,6 +67,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import com.gooner.alarm.ui.theme.ThemeStore
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,10 +89,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.gooner.alarm.AlarmApp
 import com.gooner.alarm.data.Alarm
 import com.gooner.alarm.data.DayMask
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
+import com.gooner.alarm.qr.QrCodeUtils
+import com.gooner.alarm.qr.QrDismiss
 import com.gooner.alarm.schedule.ScheduleCalculator
 import com.gooner.alarm.util.TimeFormat
 import kotlinx.coroutines.launch
@@ -200,6 +207,22 @@ fun EditorScreen(
     var showQr by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var activeSample by remember { mutableStateOf<String?>(null) }
+
+    val app = remember(context) { context.applicationContext as AlarmApp }
+    DisposableEffect(app) {
+        onDispose { app.container.speech.stopSpeaking() }
+    }
+
+    fun toggleSample(kind: String, play: () -> Unit) {
+        if (activeSample == kind) {
+            activeSample = null
+            app.container.speech.stopSpeaking()
+        } else {
+            activeSample = kind
+            play()
+        }
+    }
 
     LaunchedEffect(alarmId) {
         if (alarmId == null) {
@@ -685,15 +708,44 @@ fun EditorScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
-                    SpokenRow("Speak the time", currentForm.speakTime) {
-                        form = currentForm.copy(speakTime = it)
-                    }
-                    SpokenRow("Speak the weather", currentForm.speakWeather) {
-                        form = currentForm.copy(speakWeather = it)
-                    }
-                    SpokenRow("Speak the alarm label", currentForm.speakLabel) {
-                        form = currentForm.copy(speakLabel = it)
-                    }
+                    SpokenRow(
+                        "Speak the time", currentForm.speakTime,
+                        { form = currentForm.copy(speakTime = it) },
+                        activeSample == "time",
+                        {
+                            toggleSample("time") {
+                                val time = TimeFormat.formatMinute(currentForm.startMinute, is24Hour)
+                                app.container.speech.previewLine("This is your alarm for $time.")
+                            }
+                        }
+                    )
+                    SpokenRow(
+                        "Speak the weather", currentForm.speakWeather,
+                        { form = currentForm.copy(speakWeather = it) },
+                        activeSample == "weather",
+                        {
+                            toggleSample("weather") {
+                                scope.launch {
+                                    val sentence = app.container.weather.currentWeatherSentence()
+                                        ?: "Sample: it's twenty degrees and clear outside."
+                                    if (activeSample == "weather") {
+                                        app.container.speech.previewLine(sentence)
+                                    }
+                                }
+                            }
+                        }
+                    )
+                    SpokenRow(
+                        "Speak the alarm label", currentForm.speakLabel,
+                        { form = currentForm.copy(speakLabel = it) },
+                        activeSample == "label",
+                        {
+                            toggleSample("label") {
+                                val name = currentForm.label.ifBlank { "Morning workout" }
+                                app.container.speech.previewLine("Alarm label: $name")
+                            }
+                        }
+                    )
 
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
 
@@ -757,17 +809,42 @@ fun EditorScreen(
                     )
 
                     if (currentForm.qrMode == QrMode.GENERATED) {
-                        OutlinedButton(
-                            onClick = { showQr = true },
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Icon(
-                                Icons.Rounded.QrCode2,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Show my QR code")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { showQr = true },
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.QrCode2,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Show my QR code")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val payload = QrDismiss.payloadFor(currentForm.qrToken)
+                                    val bitmap = QrCodeUtils.generate(payload, 900)
+                                    val fileName = QrCodeUtils.fileNameFor(currentForm.qrToken)
+                                    val uri = QrCodeUtils.saveToDownloads(context, bitmap, fileName)
+                                    val message = if (uri != null) {
+                                        "Saved to Downloads/AlarmQR/$fileName"
+                                    } else {
+                                        "Direct saving needs Android 10+. Use Show → Share instead."
+                                    }
+                                    scope.launch { snackbarHostState.showSnackbar(message) }
+                                },
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Download PNG")
+                            }
                         }
                     }
                 }
@@ -856,13 +933,37 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun SpokenRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SpokenRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    samplePlaying: Boolean,
+    onSample: () -> Unit
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f)
         )
+        IconButton(
+            onClick = onSample,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(
+                    if (samplePlaying) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+        ) {
+            Icon(
+                imageVector = if (samplePlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                contentDescription = if (samplePlaying) "Stop sample" else "Play sample",
+                tint = if (samplePlaying) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

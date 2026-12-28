@@ -25,12 +25,21 @@ object WallpaperStore {
     private const val KEY_BLUR = "wallpaper_blur"
     private const val KEY_BRIGHTNESS = "wallpaper_brightness"
     private const val KEY_EFFECT = "background_effect"
+    private const val KEY_EFFECT_SPEED = "background_effect_speed"
+    private const val KEY_CROP_TOP = "wallpaper_crop_top"
+    private const val KEY_CROP_BOTTOM = "wallpaper_crop_bottom"
 
     val wallpaper = mutableStateOf("")
     val ringWallpaperEnabled = mutableStateOf(true)
     val blur = mutableStateOf(0f)
     val brightness = mutableStateOf(1f)
     val effect = mutableStateOf(BackgroundEffect.NONE)
+    /** Background-effect animation speed multiplier. 0.5f = half speed, 2f = double. */
+    val effectSpeed = mutableStateOf(1f)
+    /** Vertical crop of the wallpaper: 0..0.5 fraction cut from the top edge. */
+    val cropTop = mutableStateOf(0f)
+    /** Vertical crop of the wallpaper: 0..0.5 fraction cut from the bottom edge. */
+    val cropBottom = mutableStateOf(0f)
 
     private var prefs: SharedPreferences? = null
     private var loaded = false
@@ -43,8 +52,11 @@ object WallpaperStore {
         wallpaper.value = shared.getString(KEY_WALLPAPER, "") ?: ""
         ringWallpaperEnabled.value = shared.getBoolean(KEY_RING_WALLPAPER, true)
         blur.value = shared.getFloat(KEY_BLUR, 0f)
-        brightness.value = shared.getFloat(KEY_BRIGHTNESS, 1f)
+        brightness.value = shared.getFloat(KEY_BRIGHTNESS, 1f).coerceIn(0.05f, 1f)
         effect.value = BackgroundEffect.fromName(shared.getString(KEY_EFFECT, "") ?: "")
+        effectSpeed.value = shared.getFloat(KEY_EFFECT_SPEED, 1f).coerceIn(0.5f, 2f)
+        cropTop.value = shared.getFloat(KEY_CROP_TOP, 0f).coerceIn(0f, 0.5f)
+        cropBottom.value = shared.getFloat(KEY_CROP_BOTTOM, 0f).coerceIn(0f, 0.5f)
     }
 
     fun setWallpaper(context: Context, value: String) {
@@ -63,13 +75,28 @@ object WallpaperStore {
     }
 
     fun setBrightness(context: Context, value: Float) {
-        brightness.value = value
-        prefs?.edit()?.putFloat(KEY_BRIGHTNESS, value)?.apply()
+        val coerced = value.coerceIn(0.05f, 1f)
+        brightness.value = coerced
+        prefs?.edit()?.putFloat(KEY_BRIGHTNESS, coerced)?.apply()
     }
 
     fun setEffect(context: Context, effect: BackgroundEffect) {
         this.effect.value = effect
         prefs?.edit()?.putString(KEY_EFFECT, effect.name)?.apply()
+    }
+
+    fun setEffectSpeed(context: Context, value: Float) {
+        val coerced = value.coerceIn(0.5f, 2f)
+        effectSpeed.value = coerced
+        prefs?.edit()?.putFloat(KEY_EFFECT_SPEED, coerced)?.apply()
+    }
+
+    fun setCrop(context: Context, top: Float, bottom: Float) {
+        val t = top.coerceIn(0f, 0.5f)
+        val b = bottom.coerceIn(0f, 0.5f)
+        cropTop.value = t
+        cropBottom.value = b
+        prefs?.edit()?.putFloat(KEY_CROP_TOP, t)?.putFloat(KEY_CROP_BOTTOM, b)?.apply()
     }
 
     /** Copies a user-picked image into app-private storage; returns the absolute path. */

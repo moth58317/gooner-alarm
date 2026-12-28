@@ -70,11 +70,18 @@ class SleepService : Service() {
     private var sessionId: Long = -1
     private var wakeLock: PowerManager.WakeLock? = null
 
+    /** Average mic RMS per ~30-minute bucket, finalised into the session's stages. */
+    private val bucketAverages = mutableListOf<Double>()
+    /** In-progress bucket; flushed on quit so short sessions still get stage data. */
+    private var bucketSum = 0.0
+    private var bucketCount = 0
+
     override fun onCreate() {
         super.onCreate()
         container = (application as AlarmApp).container
         // Service context is only attached by the time onCreate runs.
         ambiencePlayer = AmbiencePlayer(this)
+        SleepState.ambiencePlayer = ambiencePlayer
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -105,31 +112,30 @@ class SleepService : Service() {
     }
 
     private fun startTracking() {
-        if (trackingJob?.isActive == true) {
-            // Already tracking: just refresh the ambience with current settings.
+        if (trackingJob?.isActive == true) return // Already tracking; the UI applies settings live.
+        trackingJob = scope.launch {
+            // Resume the session if one was left active by a killed service
+            // (reboot, app update) instead of starting a duplicate night.
+            val existing = runCatching { container.database.sleepSessionDao().getActive() }.getOrNull()
+            val startedAt = existing?.startedAt ?: System.currentTimeMillis()
+            val ambienceName = existing?.ambience
+                ?: SleepStore.activeCustomFile()?.let { "custom" }
+                ?: SleepStore.ambience.value.name
+            sessionId = existing?.id ?: -1
+            SleepState.setTracking(true, startedAt)
             ambiencePlayer.play(
                 SleepStore.ambience.value,
                 SleepStore.activeCustomFile(),
                 SleepStore.ambienceVolume.value
             )
-            return
-        }
-        val startedAt = System.currentTimeMillis()
-        val ambienceName = SleepStore.activeCustomFile()?.let { "custom" }
-            ?: SleepStore.ambience.value.name
-        SleepState.setTracking(true, startedAt)
-        ambiencePlayer.play(
-            SleepStore.ambience.value,
-            SleepStore.activeCustomFile(),
-            SleepStore.ambienceVolume.value
-        )
-        acquireWakeLock()
-        trackingJob = scope.launch {
-            sessionId = runCatching {
-                container.database.sleepSessionDao().insert(
-                    SleepSession(startedAt = startedAt, ambience = ambienceName)
-                )
-            }.getOrDefault(-1)
+            acquireWakeLock()
+            if (existing == null) {
+                sessionId = runCatching {
+                    container.database.sleepSessionDao().insert(
+                        SleepSession(startedAt = startedAt, ambience = ambienceName)
+                    )
+                }.getOrDefault(-1)
+            }
             runMicLoop()
         }
     }
@@ -139,11 +145,18 @@ class SleepService : Service() {
         trackingJob = null
         ambiencePlayer.stop()
         releaseWakeLock()
+        // Flush the in-progress bucket so sessions shorter than one bucket
+        // still contribute stage data.
+        if (bucketCount > 0) bucketAverages += bucketSum / bucketCount
+        bucketSum = 0.0
+        bucketCount = 0
         val id = sessionId
         sessionId = -1
         // Capture stats before resetting the observable state.
         val quality = SleepState.quality.value
         val events = SleepState.noiseEvents.value
+        val stages = bucketAverages.joinToString(",").takeIf { it.isNotEmpty() }
+        bucketAverages.clear()
         SleepState.setTracking(false, null)
         if (id >= 0) {
             // Use the app scope so the save survives this service's cancellation.
@@ -155,11 +168,25 @@ class SleepService : Service() {
                             session.copy(
                                 endedAt = System.currentTimeMillis(),
                                 quality = quality,
-                                noiseEvents = events
+                                noiseEvents = events,
+                                stages = stages
                             )
                         )
                     }
                 }.onFailure { Log.e(TAG, "Could not save sleep session", it) }
+            }
+        } else {
+            // Safety net: a killed service can leave a row active without a
+            // matching session id; close it so the night stops lingering.
+            container.appScope.launch {
+                runCatching {
+                    val active = container.database.sleepSessionDao().getActive()
+                    if (active != null) {
+                        container.database.sleepSessionDao().update(
+                            active.copy(endedAt = System.currentTimeMillis())
+                        )
+                    }
+                }.onFailure { Log.e(TAG, "Could not close stale sleep session", it) }
             }
         }
     }
@@ -194,6 +221,8 @@ class SleepService : Service() {
         }
 
         val chunk = ShortArray(CHUNK_SAMPLES)
+        val bucketMs = 30 * 60 * 1000L
+        var bucketStart = System.currentTimeMillis()
         var noiseScore = 0.0
         var noiseEvents = 0
         var inNoise = false
@@ -215,6 +244,16 @@ class SleepService : Service() {
                 val rms = sqrt(sumSquares / read).toFloat()
                 smoothed = smoothed * 0.7f + rms * 0.3f
                 SleepState.setMicLevel(smoothed)
+
+                bucketSum += rms.toDouble()
+                bucketCount++
+                val now = System.currentTimeMillis()
+                if (now - bucketStart >= bucketMs) {
+                    bucketAverages += bucketSum / bucketCount
+                    bucketStart = now
+                    bucketSum = 0.0
+                    bucketCount = 0
+                }
 
                 if (rms > NOISE_THRESHOLD) {
                     if (!inNoise) {
@@ -270,6 +309,7 @@ class SleepService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        SleepState.ambiencePlayer = null
         stopTracking()
         scope.cancel()
     }

@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import com.gooner.alarm.ui.theme.BackgroundEffect
 import com.gooner.alarm.ui.theme.ThemeStore
 import com.gooner.alarm.ui.theme.WallpaperStore
@@ -55,8 +53,26 @@ fun WallpaperLayer(dark: Boolean) {
     val pureBlack = ThemeStore.pureBlack.value && dark
     if (path.isBlank() || pureBlack) return
 
-    val bitmap = remember(path) { decodeScaled(context, path) } ?: return
-    val blurPx = with(LocalDensity.current) { WallpaperStore.blur.value.dp.toPx() }
+    val cropTop = WallpaperStore.cropTop.value
+    val cropBottom = WallpaperStore.cropBottom.value
+    var bitmap = remember(path, cropTop, cropBottom) { decodeScaled(context, path) } ?: return
+    // Apply the vertical crop focus region to the decoded bitmap.
+    if (cropTop > 0f || cropBottom > 0f) {
+        val cropped = Bitmap.createBitmap(
+            bitmap,
+            0,
+            (bitmap.height * cropTop).toInt(),
+            bitmap.width,
+            (bitmap.height * (1f - cropTop - cropBottom)).toInt().coerceAtLeast(1)
+        )
+        if (cropped != bitmap) {
+            bitmap.recycle()
+            bitmap = cropped
+        }
+    }
+    // Blur is stored as a 0..1 fraction; convert to an actual pixel radius
+    // (previously blur.dp.toPx() rounded to ~0 px, so the slider did nothing).
+    val blurPx = WallpaperStore.blur.value * MAX_BLUR_PX
     val brightness = WallpaperStore.brightness.value
     val dim = if (dark) 0.35f else 0f
 
@@ -105,18 +121,21 @@ private fun decodeScaled(context: android.content.Context, path: String): Bitmap
 // ---------------------------------------------------------------------------
 
 private const val LOOP_SECONDS = 30f
+/** Blur fraction (0..1) maps to this many pixels of blur radius. */
+private const val MAX_BLUR_PX = 48f
 
 @Composable
 fun EffectsLayer() {
     val effect = WallpaperStore.effect.value
     if (effect == BackgroundEffect.NONE) return
+    val speed = WallpaperStore.effectSpeed.value
 
     val transition = rememberInfiniteTransition(label = "background-effect")
     val loop by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween((LOOP_SECONDS * 1000).toInt(), easing = LinearEasing),
+            animation = tween(((LOOP_SECONDS / speed) * 1000).toInt(), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "loop"
@@ -209,7 +228,7 @@ private fun DrawScope.drawSakura(seconds: Float, w: Float, h: Float, color: Colo
         val swayFreq = 0.25f + rng.nextFloat() * 0.4f
         val spinFreq = 0.4f + rng.nextFloat() * 0.6f
         val phase = rng.nextFloat()
-        val petalW = 8f + rng.nextFloat() * 6f
+        val petalW = 14f + rng.nextFloat() * 10f
         val petalH = petalW * 0.6f
         val x = (x0 + swayAmp * sin(2f * PI.toFloat() * (swayFreq * seconds + phase))) * w
         val y = frac(y0 + speed * seconds) * h
@@ -240,23 +259,23 @@ private fun DrawScope.drawStarField(seconds: Float, w: Float, h: Float, color: C
 private fun DrawScope.drawGalaxy(seconds: Float, w: Float, h: Float, primary: Color, tertiary: Color) {
     val cx = w / 2f
     val cy = h * 0.45f
-    val maxR = 0.42f * minOf(w, h)
+    val maxR = 0.46f * minOf(w, h)
     val rotation = seconds * 0.12f
     val rng = Random(97)
-    // Two spiral arms of dots, rotating slowly around the centre.
-    repeat(160) {
-        val arm = it % 2
-        val t = (it / 2f) / 80f
-        val baseAngle = t * 4.2f + arm * PI.toFloat()
+    // Three spiral arms of dots, denser and rotating slowly around the centre.
+    repeat(280) {
+        val arm = it % 3
+        val t = (it / 3f) / 93f
+        val baseAngle = t * 4.2f + arm * (2f * PI.toFloat() / 3f)
         val angle = baseAngle + rotation
         val jitterR = (rng.nextFloat() - 0.5f) * 0.08f * maxR
         val jitterA = (rng.nextFloat() - 0.5f) * 0.25f
         val r = maxR * (0.12f + 0.88f * t) + jitterR
         val x = cx + r * cos(angle + jitterA)
         val y = cy + r * sin(angle + jitterA) * 0.85f
-        val radius = 1.2f + 2.8f * (1f - t) + rng.nextFloat() * 1.5f
+        val radius = 1.6f + 3.4f * (1f - t) + rng.nextFloat() * 1.8f
         val color = if (t < 0.5f) primary else tertiary
-        val alpha = 0.25f + 0.55f * (1f - t)
+        val alpha = 0.3f + 0.6f * (1f - t)
         drawCircle(color = color.copy(alpha = alpha), center = Offset(x, y), radius = radius)
     }
 }

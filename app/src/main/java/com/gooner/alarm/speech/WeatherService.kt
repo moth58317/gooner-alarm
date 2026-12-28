@@ -6,17 +6,31 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
+import com.gooner.alarm.data.WeatherStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URL
+import java.net.URLEncoder
 import kotlin.coroutines.resume
+
+/** One geocoding hit offered by the city picker. */
+data class CityMatch(
+    val name: String,
+    val detail: String,
+    val latitude: Double,
+    val longitude: Double
+)
 
 /**
  * Fetches current weather from Open-Meteo (free, no API key) for a short spoken
- * reminder. Results are cached briefly so a burst of alarms does not hammer the
- * network, and any failure degrades to "no weather" without breaking the ring.
+ * reminder. When the user has chosen a city, its coordinates are used and no
+ * location permission is needed; otherwise the device location is tried
+ * (permission optional, degrades to "no weather"). Results are cached briefly
+ * so a burst of alarms does not hammer the network, and any failure degrades
+ * to "no weather" without breaking the ring.
  */
 class WeatherService(context: Context) {
     private val appContext = context.applicationContext
@@ -29,22 +43,30 @@ class WeatherService(context: Context) {
     fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
     /**
-     * A spoken-ready weather sentence, or null when location/permission/network
-     * are unavailable. Never throws.
+     * A spoken-ready weather sentence, or null when the chosen city / device
+     * location and network are unavailable. Never throws.
      */
     suspend fun currentWeatherSentence(): String? = withTimeoutOrNull(requestTimeoutMs) {
         runCatching {
-            val location = latestLocation() ?: return@runCatching null
-            val key = round(location.latitude) to round(location.longitude)
-            val cached = cache[key]
+            // Chosen city wins; device location is only an optional fallback.
+            val coords: Pair<Double, Double>? =
+                if (WeatherStore.hasCity()) {
+                    val lat = WeatherStore.lat.value
+                    val lon = WeatherStore.lon.value
+                    if (lat != null && lon != null) round(lat) to round(lon) else null
+                } else {
+                    latestLocation()?.let { round(it.latitude) to round(it.longitude) }
+                }
+            if (coords == null) return@runCatching null
+            val cached = cache[coords]
             if (cached != null && System.currentTimeMillis() - cached.at < cacheMs) {
                 return@runCatching cached.text
             }
-            val json = fetchJson(location.latitude, location.longitude) ?: return@runCatching null
+            val json = fetchJson(coords.first, coords.second) ?: return@runCatching null
             val current = json.optJSONObject("current") ?: return@runCatching null
             val temp = current.optDouble("temperature_2m", Double.NaN)
             val code = current.optInt("weather_code", -1)
@@ -55,21 +77,62 @@ class WeatherService(context: Context) {
             } else {
                 "It's ${Math.round(temp)} degrees outside."
             }
-            cache[key] = CacheEntry(text, System.currentTimeMillis())
+            cache[coords] = CacheEntry(text, System.currentTimeMillis())
             text
         }.getOrNull()
     }
 
-    private fun fetchJson(lat: Double, lon: Double): JSONObject? = runCatching {
-        val url = URL(
-            "https://api.open-meteo.com/v1/forecast" +
-                "?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code"
-        )
-        url.openStream().use { stream ->
-            JSONObject(String(stream.readBytes(), Charsets.UTF_8))
+    /**
+     * Geocoding search for the city picker (Open-Meteo, no API key). Returns at
+     * most a handful of matches; an empty list means the query failed or found
+     * nothing. Never throws.
+     */
+    suspend fun searchCities(query: String): List<CityMatch> =
+        withTimeoutOrNull(requestTimeoutMs) {
+        withContext(Dispatchers.IO) {
+        runCatching {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val url = URL(
+                "https://geocoding-api.open-meteo.com/v1/search" +
+                    "?name=$encoded&count=5&language=en&format=json"
+            )
+            val json = url.openStream().use { JSONObject(String(it.readBytes(), Charsets.UTF_8)) }
+            val results = json.optJSONArray("results") ?: return@runCatching emptyList()
+            val matches = mutableListOf<CityMatch>()
+            for (i in 0 until results.length()) {
+                val hit = results.optJSONObject(i) ?: continue
+                val name = hit.optString("name")
+                val lat = hit.optDouble("latitude", Double.NaN)
+                val lon = hit.optDouble("longitude", Double.NaN)
+                if (name.isEmpty() || lat.isNaN() || lon.isNaN()) continue
+                val parts = listOfNotNull(
+                    hit.optString("admin1").takeIf { it.isNotEmpty() },
+                    hit.optString("country").takeIf { it.isNotEmpty() }
+                )
+                matches += CityMatch(name, parts.joinToString(", "), lat, lon)
+            }
+            matches
+        }.also { result ->
+            result.onFailure { e ->
+                android.util.Log.w("WeatherService", "City search failed for '$query'", e)
+            }
+        }.getOrDefault(emptyList())
         }
-    }.getOrNull()
+    } ?: emptyList()
+
+    private suspend fun fetchJson(lat: Double, lon: Double): JSONObject? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = URL(
+                    "https://api.open-meteo.com/v1/forecast" +
+                        "?latitude=$lat&longitude=$lon" +
+                        "&current=temperature_2m,weather_code"
+                )
+                url.openStream().use { stream ->
+                    JSONObject(String(stream.readBytes(), Charsets.UTF_8))
+                }
+            }.getOrNull()
+        }
 
     /** Last known location first, then a short one-shot request as fallback. */
     private suspend fun latestLocation(): Location? {
