@@ -3,11 +3,13 @@ package com.gooner.alarm.ui.theme
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -376,12 +378,14 @@ object ThemeStore {
     private const val KEY_PURE_BLACK = "pure_black"
     private const val KEY_CUSTOM_SEED = "custom_seed"
     private const val KEY_FONT = "font"
+    private const val KEY_FORCE_12HOUR = "force_12_hour"
 
     val palette = mutableStateOf(AlarmPalette.LAVENDER)
     val mode = mutableStateOf(ThemeMode.SYSTEM)
     val pureBlack = mutableStateOf(false)
     val customSeed = mutableStateOf(DefaultCustomSeed)
     val font = mutableStateOf(AppFont.SYSTEM)
+    val force12Hour = mutableStateOf(false)
 
     private var prefs: android.content.SharedPreferences? = null
     private var loaded = false
@@ -402,6 +406,7 @@ object ThemeStore {
         font.value = shared.getString(KEY_FONT, null)
             ?.let { name -> runCatching { AppFont.valueOf(name) }.getOrNull() }
             ?: AppFont.SYSTEM
+        force12Hour.value = shared.getBoolean(KEY_FORCE_12HOUR, false)
     }
 
     fun setPalette(context: Context, value: AlarmPalette) {
@@ -427,6 +432,11 @@ object ThemeStore {
     fun setFont(context: Context, value: AppFont) {
         font.value = value
         prefs?.edit()?.putString(KEY_FONT, value.name)?.apply()
+    }
+
+    fun setForce12Hour(context: Context, value: Boolean) {
+        force12Hour.value = value
+        prefs?.edit()?.putBoolean(KEY_FORCE_12HOUR, value)?.apply()
     }
 }
 
@@ -458,6 +468,15 @@ fun AlarmTheme(
     MaterialTheme(
         colorScheme = scheme,
         typography = alarmTypography(fontFamily),
-        content = content
+        content = {
+            // Screens use transparent scaffolds over the wallpaper layer, so the
+            // default content color must be provided explicitly (otherwise
+            // unstyled Text renders black over dark backgrounds).
+            CompositionLocalProvider(
+                LocalContentColor provides scheme.onBackground
+            ) {
+                content()
+            }
+        }
     )
 }

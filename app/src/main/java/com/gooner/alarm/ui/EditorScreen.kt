@@ -167,7 +167,7 @@ fun EditorScreen(
     onSaved: (Long) -> Unit
 ) {
     val context = LocalContext.current
-    val is24Hour = remember { TimeFormat.is24Hour(context) }
+    val is24Hour = remember(ThemeStore.force12Hour.value) { TimeFormat.is24Hour(context) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -250,7 +250,7 @@ fun EditorScreen(
     }
 
     Scaffold(
-        containerColor = colors.background,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -287,8 +287,8 @@ fun EditorScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.background,
-                    scrolledContainerColor = colors.background
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
                 )
             )
         }

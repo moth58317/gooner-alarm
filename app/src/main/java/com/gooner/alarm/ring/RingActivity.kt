@@ -24,6 +24,7 @@ import com.gooner.alarm.qr.QrDismiss
 import com.gooner.alarm.qr.QrScannerActivity
 import com.gooner.alarm.ui.theme.AlarmTheme
 import com.gooner.alarm.ui.theme.ThemeStore
+import com.gooner.alarm.ui.theme.WallpaperStore
 import kotlinx.coroutines.delay
 
 /**
@@ -41,6 +42,7 @@ class RingActivity : ComponentActivity() {
         )
 
         ThemeStore.load(applicationContext)
+        WallpaperStore.load(applicationContext)
 
         setContent {
             AlarmTheme(forceDark = true) {

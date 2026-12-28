@@ -2,6 +2,7 @@ package com.gooner.alarm.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
@@ -77,13 +79,15 @@ fun HomeScreen(
     onNewAlarm: () -> Unit,
     onEditAlarm: (Long) -> Unit,
     onOpenPermissions: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    tabBar: @Composable (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val next by viewModel.nextAlarm.collectAsStateWithLifecycle()
-    val is24Hour = remember { TimeFormat.is24Hour(context) }
+    val is24Hour = remember(ThemeStore.force12Hour.value) { TimeFormat.is24Hour(context) }
     var query by rememberSaveable { mutableStateOf("") }
+    var qrAlarm by remember { mutableStateOf<Alarm?>(null) }
 
     val now by produceState(initialValue = System.currentTimeMillis()) {
         while (true) {
@@ -114,7 +118,8 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        bottomBar = { tabBar?.invoke() },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewAlarm,
@@ -229,11 +234,16 @@ fun HomeScreen(
                         now = now,
                         is24Hour = is24Hour,
                         onClick = { onEditAlarm(alarm.id) },
-                        onToggle = { enabled -> viewModel.setEnabled(alarm.id, enabled) }
+                        onToggle = { enabled -> viewModel.setEnabled(alarm.id, enabled) },
+                        onShowQr = { qrAlarm = alarm }
                     )
                 }
             }
         }
+    }
+
+    qrAlarm?.let { alarm ->
+        QrCodeDialog(token = alarm.qrToken, onDismiss = { qrAlarm = null })
     }
 }
 
@@ -570,7 +580,8 @@ private fun AlarmCard(
     now: Long,
     is24Hour: Boolean,
     onClick: () -> Unit,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    onShowQr: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val title = TimeFormat.alarmTitle(alarm, is24Hour)
@@ -669,6 +680,31 @@ private fun AlarmCard(
                             color = colors.primary,
                             fontWeight = FontWeight.SemiBold
                         )
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.primaryContainer,
+                            modifier = Modifier.clickable(onClick = onShowQr)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = "Download the QR code",
+                                    tint = colors.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "QR PNG",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onPrimaryContainer,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }

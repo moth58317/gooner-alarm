@@ -6,6 +6,7 @@ import com.gooner.alarm.data.Alarm
 import com.gooner.alarm.data.DayMask
 import com.gooner.alarm.data.ScheduleType
 import com.gooner.alarm.schedule.ScheduleCalculator
+import com.gooner.alarm.ui.theme.ThemeStore
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -16,7 +17,9 @@ import java.util.Locale
 object TimeFormat {
     private val locale = Locale.US
 
-    fun is24Hour(context: Context): Boolean = DateFormat.is24HourFormat(context)
+    /** System setting, overridden by the user's 12-hour toggle in Preferences. */
+    fun is24Hour(context: Context): Boolean =
+        DateFormat.is24HourFormat(context) && !ThemeStore.force12Hour.value
 
     fun formatMinute(minuteOfDay: Int, is24Hour: Boolean): String {
         val normalized = ((minuteOfDay % 1440) + 1440) % 1440

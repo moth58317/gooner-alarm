@@ -6,7 +6,7 @@ A native Android alarm app built with Kotlin and Jetpack Compose (Material 3).
 
 Grab the latest signed APK from the releases page:
 
-**[Releases → alarm-v1.3.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
+**[Releases → alarm-v1.4.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
 
 Install it on any Android 8.0+ (API 26) device — Android will ask you to allow
 installing from unknown sources the first time.
@@ -34,7 +34,7 @@ installing from unknown sources the first time.
   - **Any QR** — any valid standard QR code stops the ring.
   - Scanning uses the camera (CameraX + ZXing) or a saved image from your gallery.
     Wrong codes are rejected with a banner and the ring continues.
-- **Scalable**: tested with 1,000 alarms — only one system alarm is ever registered.
+- **Scalable**: only one system alarm is ever registered, however many alarms you add.
 - **Survives reboot**: the next alarm is re-registered on `BOOT_COMPLETED`.
 - **Themes (v1.1)**: 8 color palettes, each with matching light + dark variants, plus a
   pure-black dark option for OLED screens. Pick yours in **Settings** (gear icon):
@@ -48,6 +48,22 @@ installing from unknown sources the first time.
   segmented buttons.
 - **Font selector (v1.2)**: System, Maple Mono, Serif or Mono, applied app-wide with a
   live sample preview in Settings.
+- **Wallpaper (v1.4)**: any image from your gallery or the app's built-in file browser
+  becomes the background under every screen; blur and brightness sliders, slightly
+  dimmed in dark mode, fully inactive in pure-black mode. A checkbox decides whether
+  the ring screen also shows it.
+- **Background effects (v1.4)**: animated overlays — snow, particles, rain, sakura,
+  star field, galaxy, fireworks — drawn on a canvas under all widgets, off by default,
+  one at a time.
+- **Bottom taskbar (v1.4)**: Alarms / Sleep / Settings tabs at the bottom of the three
+  main screens; sub-screens keep their back arrows.
+- **QR download (v1.4)**: each alarm card has a "QR PNG" button that opens the QR
+  dialog with Save-to-Downloads and Share.
+- **About screen (v1.4)**: version at the top, GitHub repo link, and a "Check for
+  updates" button that queries GitHub's releases API.
+- **12-hour format toggle (v1.4)**: force 12-hour clock display regardless of the
+  system setting; off by default.
+- **Sleep tab**: placeholder in v1.4; microphone-based sleep tracking arrives in v1.5.
 
 ## Tech
 
@@ -79,6 +95,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `CAMERA` — QR scanning only, never in the background.
 - `RECEIVE_BOOT_COMPLETED` — reschedule after reboot.
 - `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`.
+- `INTERNET` — only for the "Check for updates" button (GitHub releases API) and the
+  weather in the v1.5 sleep tracker.
 
 The in-app **Setup & permissions** screen guides the user through each one.
 

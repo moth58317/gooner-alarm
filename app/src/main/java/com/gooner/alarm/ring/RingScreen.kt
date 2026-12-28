@@ -72,7 +72,9 @@ import androidx.compose.ui.unit.sp
 import com.gooner.alarm.data.DayMask
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
+import com.gooner.alarm.ui.WallpaperLayer
 import com.gooner.alarm.ui.theme.ThemeStore
+import com.gooner.alarm.ui.theme.WallpaperStore
 import com.gooner.alarm.util.TimeFormat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,7 +91,7 @@ fun RingScreen(
     onScanQr: () -> Unit
 ) {
     val context = LocalContext.current
-    val is24Hour = remember { TimeFormat.is24Hour(context) }
+    val is24Hour = remember(ThemeStore.force12Hour.value) { TimeFormat.is24Hour(context) }
     val now by produceState(initialValue = System.currentTimeMillis()) {
         while (true) {
             delay(1_000L)
@@ -105,6 +107,9 @@ fun RingScreen(
                 Brush.verticalGradient(colors = ThemeStore.palette.value.ringGradient)
             )
     ) {
+        if (WallpaperStore.ringWallpaperEnabled.value) {
+            WallpaperLayer(dark = true)
+        }
         VioletBackdrop(modifier = Modifier.fillMaxSize())
 
         Column(
