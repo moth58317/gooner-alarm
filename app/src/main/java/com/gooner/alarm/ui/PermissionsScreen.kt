@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +74,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
     var status by remember { mutableStateOf(PermissionUtils.read(context)) }
     var askedNotifications by rememberSaveable { mutableStateOf(false) }
     var askedCamera by rememberSaveable { mutableStateOf(false) }
+    var askedMic by rememberSaveable { mutableStateOf(false) }
+    var askedLocation by rememberSaveable { mutableStateOf(false) }
 
     fun refresh() {
         status = PermissionUtils.read(context)
@@ -88,6 +92,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
 
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
 
     fun launchSafely(intent: Intent) {
         runCatching { context.startActivity(intent) }.onFailure {
@@ -208,10 +214,47 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 description = "Only used while scanning a QR code to dismiss an alarm. Never runs in the background.",
                 granted = status.camera,
                 badge = "For QR dismiss",
+                actionLabel = "Allow camera",
                 onAction = {
                     if (!askedCamera) {
                         askedCamera = true
                         cameraLauncher.launch(Manifest.permission.CAMERA)
+                    } else {
+                        launchSafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    }
+                }
+            )
+
+            PermissionCard(
+                icon = Icons.Rounded.Mic,
+                title = "Microphone",
+                description = "Used only while you track sleep, to listen for noise events. The mic is released as soon as you quit tracking.",
+                granted = status.mic,
+                badge = "For sleep tracking",
+                actionLabel = "Allow microphone",
+                onAction = {
+                    if (!askedMic) {
+                        askedMic = true
+                        micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        launchSafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    }
+                }
+            )
+
+            PermissionCard(
+                icon = Icons.Rounded.MyLocation,
+                title = "Location",
+                description = "Used only to fetch the weather that the alarm speaks out loud before it rings. Coarse location is enough.",
+                granted = status.location,
+                badge = "For spoken weather",
+                actionLabel = "Allow location",
+                onAction = {
+                    if (!askedLocation) {
+                        askedLocation = true
+                        locationLauncher.launch(
+                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        )
                     } else {
                         launchSafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
                     }
@@ -293,6 +336,7 @@ private fun PermissionCard(
     description: String,
     granted: Boolean,
     badge: String,
+    actionLabel: String = "Allow",
     onAction: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -358,7 +402,7 @@ private fun PermissionCard(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.height(40.dp)
                 ) {
-                    Text(if (badge == "Required" || badge == "Recommended") "Allow" else "Allow camera")
+                    Text(actionLabel)
                 }
             }
         }

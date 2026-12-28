@@ -48,6 +48,14 @@ class AlarmPlayer(context: Context) {
         if (vibrate) startVibrator()
     }
 
+    /** Changes playback gain on the live player (gentle ramp / loud burst). */
+    fun setVolumePercent(volumePercent: Int) {
+        val mp = player ?: return
+        val gain = volumePercent.coerceIn(0, 100) / 100f
+        runCatching { mp.setVolume(gain, gain) }
+            .onFailure { Log.w(TAG, "Could not adjust playback volume", it) }
+    }
+
     fun stop() {
         player?.let { mp ->
             runCatching { if (mp.isPlaying) mp.stop() }

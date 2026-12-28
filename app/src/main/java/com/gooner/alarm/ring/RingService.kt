@@ -21,8 +21,10 @@ import com.gooner.alarm.schedule.ScheduleCalculator
 import com.gooner.alarm.util.TimeFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +48,8 @@ class RingService : Service() {
     private val queue = ArrayDeque<ActiveRing>()
     private var inForeground = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var rampJob: Job? = null
+    private var burstJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -85,6 +89,7 @@ class RingService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        runCatching { container.speech.stopSpeaking() }
         player.stop()
         releaseWakeLock()
         if (active != null) RingController.clear()
@@ -194,7 +199,7 @@ class RingService : Service() {
         }
     }
 
-    private fun startNextFromQueue() {
+    private suspend fun startNextFromQueue() {
         val next = queue.removeFirstOrNull()
         if (next == null) {
             stopAllAndSelf()
@@ -204,12 +209,70 @@ class RingService : Service() {
         RingController.setActive(next)
         RingController.setQueuedCount(queue.size)
         ensureForeground(buildRingingNotification(next))
+        speakReminders(next)
         player.start(next.soundPath, next.volume, next.vibrate)
+        applyRingEffects(next)
         acquireWakeLock()
         launchRingActivity()
     }
 
+    /** Spoken time / weather / label reminders played before the sound. */
+    private suspend fun speakReminders(ring: ActiveRing) {
+        val lines = ArrayList<String>()
+        if (ring.speakTime) {
+            val time = TimeFormat.formatMinute(ring.startMinute, TimeFormat.is24Hour(this))
+            lines.add("This is your alarm for $time.")
+        }
+        if (ring.speakWeather) {
+            container.weather.currentWeatherSentence()?.let { lines.add(it) }
+        }
+        if (ring.speakLabel && ring.label.isNotBlank()) {
+            lines.add("Wake up. ${ring.label}.")
+        }
+        if (lines.isEmpty()) return
+        runCatching { container.speech.speakAll(lines) }
+            .onFailure { Log.w(TAG, "Speech reminders failed; playing the sound anyway", it) }
+    }
+
+    /**
+     * Gentle wake-up ramps the gain from a quiet floor up to the alarm volume over
+     * the configured seconds. The extra-loud effect jumps to 100% thirty seconds
+     * after the ring begins and stays loud for the rest of the ring.
+     */
+    private fun applyRingEffects(ring: ActiveRing) {
+        rampJob?.cancel(); rampJob = null
+        burstJob?.cancel(); burstJob = null
+
+        if (ring.gentleWake) {
+            val target = ring.volume.coerceIn(0, 100)
+            val floor = 15
+            val seconds = ring.gentleRampSeconds.coerceIn(5, 1800)
+            val steps = 40
+            val stepMs = (seconds * 1000L) / steps
+            rampJob = scope.launch {
+                for (i in 1..steps) {
+                    val fraction = i.toFloat() / steps
+                    player.setVolumePercent((floor + (target - floor) * fraction).toInt())
+                    delay(stepMs)
+                }
+                player.setVolumePercent(target)
+            }
+        }
+
+        if (ring.loudBurst) {
+            burstJob = scope.launch {
+                delay(30_000)
+                rampJob?.cancel()
+                rampJob = null
+                player.setVolumePercent(100)
+            }
+        }
+    }
+
     private fun stopPlayback() {
+        rampJob?.cancel(); rampJob = null
+        burstJob?.cancel(); burstJob = null
+        runCatching { container.speech.stopSpeaking() }
         player.stop()
         releaseWakeLock()
     }

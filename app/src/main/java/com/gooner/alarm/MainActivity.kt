@@ -41,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import com.gooner.alarm.data.QrMode
 import com.gooner.alarm.data.ScheduleType
+import com.gooner.alarm.data.SleepStore
 import com.gooner.alarm.ui.AboutScreen
 import com.gooner.alarm.ui.AppBackgroundLayer
 import com.gooner.alarm.ui.DebugAlarmSpec
@@ -140,6 +141,10 @@ private const val ROUTE_ABOUT = "about"
 private const val ROUTE_SLEEP = "sleep"
 private const val ROUTE_FILE_BROWSER = "file_browser"
 
+/** What the file browser should hand its picked file to. */
+private const val PICK_WALLPAPER = "wallpaper"
+private const val PICK_AMBIENCE = "ambience"
+
 @Composable
 private fun AlarmAppRoot(
     debugLaunch: DebugLaunch? = null,
@@ -147,6 +152,8 @@ private fun AlarmAppRoot(
 ) {
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** Which screen the file browser will hand its pick to. */
+    var pickPurpose by rememberSaveable { mutableStateOf(PICK_WALLPAPER) }
 
     LaunchedEffect(Unit) {
         if (debugLaunch != null) {
@@ -186,17 +193,32 @@ private fun AlarmAppRoot(
             ROUTE_ABOUT -> AboutScreen(onBack = { route = ROUTE_SETTINGS })
 
             ROUTE_FILE_BROWSER -> FileBrowserScreen(
+                acceptAudio = pickPurpose == PICK_AMBIENCE,
                 onPicked = { uri ->
-                    scope.launch {
-                        val path = WallpaperStore.import(context, uri)
-                        WallpaperStore.setWallpaper(context, path)
+                    when (pickPurpose) {
+                        PICK_AMBIENCE -> {
+                            scope.launch {
+                                val imported = SleepStore.importAudio(context, uri)
+                                if (imported != null) SleepStore.setCustom(context, imported.first, imported.second)
+                            }
+                        }
+                        else -> scope.launch {
+                            val path = WallpaperStore.import(context, uri)
+                            WallpaperStore.setWallpaper(context, path)
+                        }
                     }
-                    route = ROUTE_SETTINGS
+                    route = if (pickPurpose == PICK_AMBIENCE) ROUTE_SLEEP else ROUTE_SETTINGS
                 },
-                onBack = { route = ROUTE_SETTINGS }
+                onBack = {
+                    route = if (pickPurpose == PICK_AMBIENCE) ROUTE_SLEEP else ROUTE_SETTINGS
+                }
             )
 
             ROUTE_SLEEP -> SleepScreen(
+                onOpenAmbiencePicker = {
+                    pickPurpose = PICK_AMBIENCE
+                    route = ROUTE_FILE_BROWSER
+                },
                 tabBar = { BottomTaskbar(active = ROUTE_SLEEP, onTab = { route = it }) }
             )
 
@@ -204,7 +226,10 @@ private fun AlarmAppRoot(
                 onBack = { route = ROUTE_HOME },
                 onOpenPermissions = { route = ROUTE_PERMISSIONS },
                 onOpenAbout = { route = ROUTE_ABOUT },
-                onOpenFileBrowser = { route = ROUTE_FILE_BROWSER },
+                onOpenFileBrowser = {
+                    pickPurpose = PICK_WALLPAPER
+                    route = ROUTE_FILE_BROWSER
+                },
                 tabBar = { BottomTaskbar(active = ROUTE_SETTINGS, onTab = { route = it }) }
             )
 

@@ -22,7 +22,13 @@ data class ActiveRing(
     val startMinute: Int,
     val endMinute: Int,
     val intervalMinutes: Int,
-    val daysMask: Int
+    val daysMask: Int,
+    val gentleWake: Boolean,
+    val gentleRampSeconds: Int,
+    val speakTime: Boolean,
+    val speakWeather: Boolean,
+    val speakLabel: Boolean,
+    val loudBurst: Boolean
 )
 
 fun Alarm.toActiveRing(): ActiveRing = ActiveRing(
@@ -39,7 +45,13 @@ fun Alarm.toActiveRing(): ActiveRing = ActiveRing(
     startMinute = startMinute,
     endMinute = endMinute,
     intervalMinutes = intervalMinutes,
-    daysMask = daysMask
+    daysMask = daysMask,
+    gentleWake = gentleWake,
+    gentleRampSeconds = gentleRampSeconds,
+    speakTime = speakTime,
+    speakWeather = speakWeather,
+    speakLabel = speakLabel,
+    loudBurst = loudBurst
 )
 
 /** Bridges the ringing service and the full-screen ringing activity (same process). */

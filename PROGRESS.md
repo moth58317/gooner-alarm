@@ -1,8 +1,8 @@
 # Alarm App — Progress Log
 
 Native Android alarm app (`com.gooner.alarm`), Kotlin + Jetpack Compose (Material 3),
-minSdk 26, target/compileSdk 35. All milestones **M0–M8 complete**.
-Published: **https://github.com/moth58317/gooner-alarm** (public), releases `v1.0`–`v1.2`
+minSdk 26, target/compileSdk 35. Milestones **M0–M11 complete**.
+Published: **https://github.com/moth58317/gooner-alarm** (public), releases `v1.0`–`v1.5`
 with signed APKs. CI workflow `.github/workflows/release.yml` builds+attaches the
 APK on any `v*` tag.
 
@@ -19,6 +19,10 @@ APK on any `v*` tag.
 | M6 | Reliability: reboot reschedule, permissions screen, 1,000-alarm stress, final APK | ✅ done, verified |
 | M7 | Theme system: 8 palettes × light/dark/pure-black, Settings screen (mode + gallery + toggles) | ✅ done, verified (v1.1) |
 | M8 | Custom seed color (hue+saturation sliders, derived secondary/tertiary) + app font selector incl. bundled Maple Mono | ✅ done (v1.2) |
+| M9 | Custom-color coherence (+120°/+210° rotations kept in-family) + FilterChip selector rows | ✅ done (v1.3) |
+| M10 | Wallpaper under all widgets (blur/brightness, ring-screen checkbox) + background overlay effects + About screen + QR download + bottom taskbar + 12h toggle | ✅ done (v1.4) |
+| M11 | Alarm audio features: defaults store + "use defaults", gentle volume ramp, spoken time/weather/label reminders, extra-loud burst, Settings sample buttons | ✅ done, verified (v1.5) |
+| M12 | Sleep tab: mic-based sleep tracking (foreground service, RMS quietness score, session history) + runtime-generated ambience sounds | ✅ done, verified (v1.5) |
 
 ## Key architecture decisions
 
@@ -61,6 +65,34 @@ APK on any `v*` tag.
   (int), `debug_reset`, `debug_start` (minute-of-day), `debug_sched fixed|window`,
   `debug_end`, `debug_interval`, `debug_days`, `debug_qr off|any|generated`,
   `debug_snooze`, `debug_volume`, `debug_vibrate`, `debug_label`.
+- **Alarm defaults (v1.5):** `data/DefaultsStore.kt` follows the `ThemeStore` pattern
+  (object + `mutableStateOf` + SharedPreferences) for default volume/vibrate/snooze/
+  ramp/TTS flags. Each alarm row carries a `useDefaults` flag; `AlarmRepository.save`
+  normalizes through `DefaultsStore.applyTo(alarm)` so the ring path only ever reads row
+  fields — no defaults lookup at fire time.
+- **Ramp + loud burst (v1.5):** gentle wake-up ramps in 40 steps from 15% to the alarm's
+  volume over `gentleRampSeconds`; the loud burst cancels the ramp job and sets 100% at
+  30 s after ringing starts, then **stays** at 100% until dismissed. Editor ramp chips are
+  presets only (15s/30s/1min/5min); a custom ramp length lives in Settings defaults.
+- **Spoken reminders (v1.5):** `speech/SpeechAnnouncer.speakAll(lines)` suspends until the
+  TTS batch completes and `startNextFromQueue` speaks time/weather/label before playback;
+  failures are logged and the alarm rings anyway. `speech/WeatherService.kt` calls
+  Open-Meteo (no API key) with the device location.
+- **Sleep tracking (v1.5):** `sleep/SleepService.kt` is a foreground service
+  (`foregroundServiceType=microphone`) so the mic survives screen-off, with a wake lock and
+  an `AudioRecord` RMS loop (16 kHz, 100 ms frames, threshold 0.06). Quality is a
+  noise-based quietness score: more/louder noise events → lower score. Sessions persist in
+  Room DB v2 (`SleepSession` + `MIGRATION_1_2`). Quit releases the mic and saves the
+  session. `SleepService` builds its `AmbiencePlayer` in `onCreate()` (a field initializer
+  NPEs because the service context isn't attached yet).
+- **Ambience audio (v1.5):** white/pink/rain/ocean/fan are synthesized at runtime
+  (`AmbiencePlayer` noise generators + `AudioTrack`, session-id keyed) — no bundled audio
+  assets; the only bundled sound remains `res/raw/default_alarm.ogg`. Imported files
+  (wallpaper ≤20 MB, ambience ≤50 MB) are copied into app-private `filesDir` under UUID
+  names with the absolute path stored.
+- **Permission tiers (v1.5):** `PermissionsScreen` splits critical (notifications, exact
+  alarm, full-screen) from optional (microphone, location); optional cards are excluded
+  from `PermissionStatus.allOk`. RECORD_AUDIO is requested only when tracking starts.
 
 ## Verified end-to-end (emulator `alarm_test`, API 35, lock screen enabled)
 
@@ -74,6 +106,10 @@ APK on any `v*` tag.
 8. **Search filter**: "90" → "20 of 1000" — `23_search_filtered.png`
 9. **Reboot reschedule**: after `adb reboot`, `RescheduleReceiver` re-registers the single `RTC_WAKEUP`; alarm still shows in app — `26_after_reboot.png`
 10. **Permissions screen**: missing state with Allow button + all-granted state — `27_permissions_missing.png`, `27_permissions_screen.png`
+11. **v1.5 defaults section + samples** (Settings): volume/vibrate/snooze chips, gentle ramp, TTS×3, loud burst, and the Gentle/Loud/Default/Speak sample buttons all run without crashing.
+12. **v1.5 editor controls**: "Use alarm defaults", gentle wake-up switch revealing the ramp chips, three spoken rows, loud burst; ramp choice persists across save/reopen.
+13. **v1.5 mic permission flow**: RECORD_AUDIO dialog appears only when "Track my sleep" is tapped.
+14. **v1.5 sleep session**: tracking runs as a foreground mic service (`isForeground=true`, type microphone), quality dial shows a live score, "Quit tracking" stops the service and releases the mic, and the session appears in the Sleep report with duration/score/noise count.
 
 ## Screenshot index (`screenshots/`)
 
@@ -123,4 +159,6 @@ Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk`
 - Emulator has no audio hardware, so audible playback can't be verified there; playback
   path (`USAGE_ALARM`, loop, gain) is code-verified and logs via `AlarmPlayer`.
 - Android's alarm-stream volume may cap the in-app volume; the app never changes system volume.
+- Sleep quality is a **noise-based quietness score** (mic RMS events per night), not a
+  clinical sleep measurement; the emulator mic is silent, so scores there read 100.
 - Debug seeding extras exist only in debug builds.

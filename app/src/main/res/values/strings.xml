@@ -5,4 +5,9 @@
     <string name="notification_channel_ringing_description">Alarms that are currently ringing</string>
     <string name="notification_channel_service">Alarm service</string>
     <string name="notification_channel_service_description">Quiet background status while checking alarms</string>
+    <string name="sleep_notification_title">Tracking sleep</string>
+    <string name="sleep_notification_text">Listening for noise events while you sleep</string>
+    <string name="sleep_first_run_title">Plug in your phone</string>
+    <string name="sleep_first_run_text">Sleep tracking listens through the microphone all night, which drains battery quickly. Plug your phone into power before you start tracking.</string>
+    <string name="sleep_first_run_ok">Got it</string>
 </resources>

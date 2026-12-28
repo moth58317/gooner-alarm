@@ -6,7 +6,7 @@ A native Android alarm app built with Kotlin and Jetpack Compose (Material 3).
 
 Grab the latest signed APK from the releases page:
 
-**[Releases → alarm-v1.4.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
+**[Releases → alarm-v1.5.apk](https://github.com/moth58317/gooner-alarm/releases/latest)**
 
 Install it on any Android 8.0+ (API 26) device — Android will ask you to allow
 installing from unknown sources the first time.
@@ -63,14 +63,47 @@ installing from unknown sources the first time.
   updates" button that queries GitHub's releases API.
 - **12-hour format toggle (v1.4)**: force 12-hour clock display regardless of the
   system setting; off by default.
-- **Sleep tab**: placeholder in v1.4; microphone-based sleep tracking arrives in v1.5.
+- **Alarm defaults (v1.5)**: a Defaults section in Settings sets the default volume,
+  vibrate, snooze length, gentle ramp length and the three spoken reminders. Each alarm
+  has a **"Use alarm defaults"** checkbox in the editor — tick it and the alarm takes the
+  saved defaults instead of its own values (unticked alarms keep whatever you set).
+- **Gentle wake-up (v1.5)**: instead of jumping straight to full volume, the alarm ramps
+  up in 40 steps from 15% to your alarm volume. Pick a ramp length of 15s / 30s / 1 min /
+  5 min (or set the default length in Settings), and press **Sample** in Settings to hear
+  the ramp before you commit to it.
+- **Spoken reminders (v1.5)**: the alarm can speak out loud before it starts ringing —
+  the current time, today's weather, and the alarm's label. Three independent switches
+  per alarm ("Speak the time", "Weather", "Label"), each with a sample in Settings.
+  Weather comes from Open-Meteo using your device location; if TTS or location is
+  unavailable the app logs it and rings normally anyway.
+- **Extra-loud effect (v1.5)**: the alarm starts at your chosen volume and jumps to 100%
+  30 seconds after ringing begins, then **stays** loud until dismissed — so a gentle
+  ramp alarm still wakes you if you sleep through the ramp. Press **Sample** in Settings
+  to preview it.
+- **Sleep tracking (v1.5)**: the Sleep tab measures how quiet your night was with the
+  microphone. **"Track my sleep"** starts a foreground service (so tracking survives the
+  screen turning off), asks for the microphone only at that moment, shows a live
+  mic-reactive wave, and keeps a running sleep-quality score — the more noise events and
+  the louder they are, the lower the score. **Quit tracking** releases the microphone and
+  saves the session; the **Sleep report** lists every past session with its duration,
+  quietness score and noise-event count. A first-run dialog reminds you to plug your
+  phone in before starting.
+- **Sleep ambience (v1.5)**: play a sound while your phone listens — Silent, White, Pink,
+  Rain, Ocean or Fan (generated at runtime, no bundled audio), or **Pick audio file** to
+  use your own track, with a volume slider.
+- **Sleep tab (v1.4)**: was a placeholder; the tracker above replaced it in v1.5.
 
 ## Tech
 
 - Kotlin, Jetpack Compose / Material 3, single `:app` module, package `com.gooner.alarm`.
-- Room database for alarms; pure `java.time` scheduling engine with unit tests.
+- Room database for alarms and sleep sessions (DB v2 with a `MIGRATION_1_2`); pure
+  `java.time` scheduling engine with unit tests.
 - `AlarmManager.setAlarmClock()` for the single next ring; a foreground
-  `RingService` queues further due rings (window slots, snoozes).
+  `RingService` queues further due rings (window slots, snoozes) and drives the
+  gentle ramp / loud burst / spoken reminders.
+- A second foreground `SleepService` (`foregroundServiceType=microphone`) runs an
+  `AudioRecord` RMS loop (16 kHz, 100 ms frames, threshold 0.06) with a wake lock.
+- Android `TextToSpeech` for spoken reminders; Open-Meteo (no API key) for weather.
 - minSdk 26, compile/target SDK 35. AGP 8.7.3, Kotlin 2.0.21, KSP, Compose BOM 2024.12.01.
 
 ## Build
@@ -94,11 +127,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `USE_FULL_SCREEN_INTENT` — ring screen over the lock screen.
 - `CAMERA` — QR scanning only, never in the background.
 - `RECEIVE_BOOT_COMPLETED` — reschedule after reboot.
-- `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`.
-- `INTERNET` — only for the "Check for updates" button (GitHub releases API) and the
-  weather in the v1.5 sleep tracker.
+- `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`.
+- `RECORD_AUDIO` — sleep tracking only, requested the moment you tap "Track my sleep"
+  and released when you tap "Quit tracking".
+- `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` — optional, only to fetch weather for
+  the spoken weather reminder.
+- `INTERNET` — the "Check for updates" button (GitHub releases API) and Open-Meteo weather.
 
-The in-app **Setup & permissions** screen guides the user through each one.
+The in-app **Setup & permissions** screen guides the user through each one. Notifications,
+exact alarms and full-screen intent are the required cards; microphone and location are
+listed as optional cards and are not needed for alarms to work.
 
 ## Font license
 

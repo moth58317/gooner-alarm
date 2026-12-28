@@ -16,7 +16,9 @@ data class PermissionStatus(
     val exactAlarm: Boolean,
     val fullScreen: Boolean,
     val battery: Boolean,
-    val camera: Boolean
+    val camera: Boolean,
+    val mic: Boolean,
+    val location: Boolean
 ) {
     val criticalOk: Boolean get() = notifications && exactAlarm && fullScreen
     val allOk: Boolean get() = criticalOk && battery && camera
@@ -28,7 +30,10 @@ object PermissionUtils {
         exactAlarm = canScheduleExactAlarms(context),
         fullScreen = canUseFullScreenIntent(context),
         battery = isIgnoringBatteryOptimizations(context),
-        camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+        location = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     )
 
     fun canScheduleExactAlarms(context: Context): Boolean {

@@ -32,13 +32,17 @@ class AlarmRepository(
      */
     suspend fun save(draft: Alarm, original: Alarm?): Long {
         val now = System.currentTimeMillis()
-        val clean = draft.copy(
+        // When "use defaults" is on, pull the Preferences values into the row so
+        // the ring path only ever reads row fields.
+        val withDefaults = DefaultsStore.applyTo(draft)
+        val clean = withDefaults.copy(
             label = draft.label.trim().take(60),
             startMinute = draft.startMinute.coerceIn(0, 1439),
             endMinute = draft.endMinute.coerceIn(0, 1439),
             intervalMinutes = draft.intervalMinutes.coerceIn(1, 720),
-            volume = draft.volume.coerceIn(0, 100),
-            snoozeMinutes = draft.snoozeMinutes.coerceIn(1, 60),
+            volume = withDefaults.volume.coerceIn(0, 100),
+            snoozeMinutes = withDefaults.snoozeMinutes.coerceIn(1, 60),
+            gentleRampSeconds = withDefaults.gentleRampSeconds.coerceIn(5, 1800),
             qrToken = draft.qrToken.ifBlank { UUID.randomUUID().toString() }
         )
 

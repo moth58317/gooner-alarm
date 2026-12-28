@@ -68,15 +68,17 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Built-in file browser used to pick a wallpaper image. Styled like a Files app:
- * category chips (Images/Audio/Videos/Documents), newest-first ordering, folder
- * drill-down, plus an option to open another gallery app instead.
+ * Built-in file browser used to pick a wallpaper image or an ambience audio file.
+ * Styled like a Files app: category chips, newest-first ordering, folder
+ * drill-down, plus an option to open another gallery app instead. When
+ * [acceptAudio] is set, audio files can be picked instead of images.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileBrowserScreen(
     onPicked: (Uri) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    acceptAudio: Boolean = false
 ) {
     val context = LocalContext.current
     val snackbarHostState = SnackbarHostState()
@@ -132,7 +134,12 @@ fun FileBrowserScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Choose wallpaper", style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Text(
+                        text = if (acceptAudio) "Choose ambience sound" else "Choose wallpaper",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
@@ -246,13 +253,17 @@ fun FileBrowserScreen(
                         FileRow(
                             file = file,
                             onClick = {
-                                if (file.isDirectory) {
-                                    currentDir = file
-                                } else if (FileCategory.of(file.name).isImage) {
-                                    onPicked(Uri.fromFile(file))
-                                } else {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Only images can be used as wallpaper")
+                                val category = FileCategory.of(file.name)
+                                val acceptable = if (acceptAudio) category == FileCategory.AUDIO
+                                else category.isImage
+                                when {
+                                    file.isDirectory -> currentDir = file
+                                    acceptable -> onPicked(Uri.fromFile(file))
+                                    else -> scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (acceptAudio) "Only audio files can be used as ambience"
+                                            else "Only images can be used as wallpaper"
+                                        )
                                     }
                                 }
                             }
@@ -268,16 +279,19 @@ fun FileBrowserScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 10.dp)
                     .clickable {
-                        runCatching { galleryLauncher.launch("image/*") }
+                        val mime = if (acceptAudio) "audio/*" else "image/*"
+                        runCatching { galleryLauncher.launch(mime) }
                             .onFailure {
                                 scope.launch {
-                                    snackbarHostState.showSnackbar("No gallery app found")
+                                    snackbarHostState.showSnackbar(
+                                        if (acceptAudio) "No audio app found" else "No gallery app found"
+                                    )
                                 }
                             }
                     }
             ) {
                 Text(
-                    text = "Open another gallery app",
+                    text = if (acceptAudio) "Open another audio app" else "Open another gallery app",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,

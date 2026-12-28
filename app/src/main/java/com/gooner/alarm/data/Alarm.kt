@@ -39,6 +39,20 @@ data class Alarm(
     val snoozeUntil: Long? = null,
     /** For a once WINDOW alarm: epoch day of the start date of its single window. */
     val onceDateEpochDay: Long? = null,
+    /** When true, volume/vibrate/snooze/gentle/TTS/loud are pulled from DefaultsStore at save time. */
+    val useDefaults: Boolean = false,
+    /** Gentle wake-up: ramp volume up from a low floor over this many seconds. */
+    val gentleWake: Boolean = false,
+    /** Ramp duration in seconds (15/30/60/300 presets or custom). */
+    val gentleRampSeconds: Int = 30,
+    /** Speak the time before the sound. */
+    val speakTime: Boolean = false,
+    /** Speak the weather before the sound. */
+    val speakWeather: Boolean = false,
+    /** Speak the alarm label before the sound. */
+    val speakLabel: Boolean = false,
+    /** Extra-loud effect: jump to max volume 30s after ringing starts and stay loud. */
+    val loudBurst: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     companion object {

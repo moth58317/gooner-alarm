@@ -116,6 +116,13 @@ private data class EditorForm(
     val volume: Int = 80,
     val vibrate: Boolean = true,
     val snoozeMinutes: Int = 5,
+    val useDefaults: Boolean = false,
+    val gentleWake: Boolean = false,
+    val gentleRampSeconds: Int = 30,
+    val speakTime: Boolean = false,
+    val speakWeather: Boolean = false,
+    val speakLabel: Boolean = false,
+    val loudBurst: Boolean = false,
     val qrMode: QrMode = QrMode.OFF,
     val qrToken: String = UUID.randomUUID().toString(),
     val createdAt: Long = System.currentTimeMillis()
@@ -134,6 +141,13 @@ private fun Alarm.toForm() = EditorForm(
     volume = volume,
     vibrate = vibrate,
     snoozeMinutes = snoozeMinutes,
+    useDefaults = useDefaults,
+    gentleWake = gentleWake,
+    gentleRampSeconds = gentleRampSeconds,
+    speakTime = speakTime,
+    speakWeather = speakWeather,
+    speakLabel = speakLabel,
+    loudBurst = loudBurst,
     qrMode = qrMode,
     qrToken = qrToken,
     createdAt = createdAt
@@ -153,6 +167,13 @@ private fun EditorForm.toDraft(original: Alarm?): Alarm = Alarm(
     volume = volume,
     vibrate = vibrate,
     snoozeMinutes = snoozeMinutes,
+    useDefaults = useDefaults,
+    gentleWake = gentleWake,
+    gentleRampSeconds = gentleRampSeconds,
+    speakTime = speakTime,
+    speakWeather = speakWeather,
+    speakLabel = speakLabel,
+    loudBurst = loudBurst,
     qrMode = qrMode,
     qrToken = qrToken.ifBlank { UUID.randomUUID().toString() },
     createdAt = createdAt
@@ -607,6 +628,89 @@ fun EditorScreen(
                             }
                         }
                     }
+
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Use alarm defaults", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Take volume, vibration, snooze and the ring effects below from Settings → Alarm defaults",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = currentForm.useDefaults,
+                            onCheckedChange = { form = currentForm.copy(useDefaults = it) }
+                        )
+                    }
+
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+
+                    Text("Gentle wake-up", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Start at a whisper-quiet 15% and ramp up smoothly instead of blasting.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Enable ramp",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = currentForm.gentleWake,
+                            onCheckedChange = { form = currentForm.copy(gentleWake = it) }
+                        )
+                    }
+                    if (currentForm.gentleWake) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(15 to "15s", 30 to "30s", 60 to "1 min", 300 to "5 min").forEach { (seconds, label) ->
+                                FilterChip(
+                                    selected = currentForm.gentleRampSeconds == seconds,
+                                    onClick = { form = currentForm.copy(gentleRampSeconds = seconds) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+
+                    Text("Spoken reminders", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Speak before the sound plays — useful if you sleep with earbuds in.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    SpokenRow("Speak the time", currentForm.speakTime) {
+                        form = currentForm.copy(speakTime = it)
+                    }
+                    SpokenRow("Speak the weather", currentForm.speakWeather) {
+                        form = currentForm.copy(speakWeather = it)
+                    }
+                    SpokenRow("Speak the alarm label", currentForm.speakLabel) {
+                        form = currentForm.copy(speakLabel = it)
+                    }
+
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Extra-loud burst", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Ring normally, then jump to 100% volume 30 seconds in and stay loud until dismissed",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = currentForm.loudBurst,
+                            onCheckedChange = { form = currentForm.copy(loudBurst = it) }
+                        )
+                    }
                 }
             }
 
@@ -750,6 +854,18 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
     focusedBorderColor = MaterialTheme.colorScheme.primary
 )
+
+@Composable
+private fun SpokenRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
 
 @Composable
 private fun SectionLabel(text: String) {

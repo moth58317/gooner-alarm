@@ -24,32 +24,44 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +73,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.gooner.alarm.AlarmApp
 import com.gooner.alarm.BuildConfig
+import com.gooner.alarm.data.DefaultsStore
+import com.gooner.alarm.ring.AlarmPlayer
 import com.gooner.alarm.ui.theme.AlarmPalette
 import com.gooner.alarm.ui.theme.AppFont
 import com.gooner.alarm.ui.theme.BackgroundEffect
@@ -500,6 +515,15 @@ fun SettingsScreen(
                 }
             }
 
+            SectionLabel("Alarm defaults")
+            Text(
+                text = "Values applied to new alarms when “Use alarm defaults” is ticked in the editor.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            AlarmDefaultsCard(context, scope)
+
             SectionLabel("Setup")
 
             Surface(
@@ -669,6 +693,215 @@ private fun SectionLabel(text: String) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 4.dp, top = 8.dp)
     )
+}
+
+/** Default alarm settings + four sample buttons that preview each effect. */
+@Composable
+private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope) {
+    val volume = DefaultsStore.volume.value
+    val vibrate = DefaultsStore.vibrate.value
+    val snooze = DefaultsStore.snoozeMinutes.value
+    val gentleWake = DefaultsStore.gentleWake.value
+    val gentleSeconds = DefaultsStore.gentleRampSeconds.value
+    val speakTime = DefaultsStore.speakTime.value
+    val speakWeather = DefaultsStore.speakWeather.value
+    val speakLabel = DefaultsStore.speakLabel.value
+    val loudBurst = DefaultsStore.loudBurst.value
+
+    var sampleJob by remember { mutableStateOf<Job?>(null) }
+    val samplePlayer = remember { AlarmPlayer(context) }
+    DisposableEffect(Unit) {
+        onDispose {
+            sampleJob?.cancel()
+            samplePlayer.stop()
+        }
+    }
+
+    fun playSample(kind: String) {
+        sampleJob?.cancel()
+        samplePlayer.stop()
+        sampleJob = scope.launch {
+            val target = DefaultsStore.volume.value
+            when (kind) {
+                "gentle" -> {
+                    samplePlayer.start(null, 15, false)
+                    val steps = 20
+                    val seconds = DefaultsStore.gentleRampSeconds.value.coerceIn(5, 60)
+                    val stepMs = (seconds * 1000L) / steps
+                    for (i in 1..steps) {
+                        val pct = 15 + (target - 15) * i / steps
+                        samplePlayer.setVolumePercent(pct)
+                        delay(stepMs)
+                    }
+                    delay(2500)
+                    samplePlayer.stop()
+                }
+                "loud" -> {
+                    samplePlayer.start(null, 35, false)
+                    delay(3000)
+                    samplePlayer.setVolumePercent(100)
+                    delay(3000)
+                    samplePlayer.stop()
+                }
+                "defaults" -> {
+                    samplePlayer.start(null, target, DefaultsStore.vibrate.value)
+                    delay(4000)
+                    samplePlayer.stop()
+                }
+                "tts" -> {
+                    val app = context.applicationContext as AlarmApp
+                    val now = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                        .format(java.util.Date())
+                    app.container.speech.speakAll(
+                        listOf(
+                            "This is a spoken reminder sample.",
+                            "The time is $now.",
+                            "Alarm label: Morning workout"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = "Volume: $volume%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Slider(
+                value = volume.toFloat(),
+                onValueChange = { DefaultsStore.setVolume(context, it.toInt()) },
+                valueRange = 0f..100f,
+                steps = 19
+            )
+            DefaultsRow("Vibrate", vibrate) { DefaultsStore.setVibrate(context, it) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Snooze length",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 30).forEach { minutes ->
+                        FilterChip(
+                            selected = snooze == minutes,
+                            onClick = { DefaultsStore.setSnoozeMinutes(context, minutes) },
+                            shape = RoundedCornerShape(50),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            label = { Text("${minutes}m", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            DefaultsRow("Gentle wake-up ramp", gentleWake) { DefaultsStore.setGentleWake(context, it) }
+            if (gentleWake) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15 to "15s", 30 to "30s", 60 to "1m", 300 to "5m").forEach { (seconds, label) ->
+                        FilterChip(
+                            selected = gentleSeconds == seconds,
+                            onClick = { DefaultsStore.setGentleRampSeconds(context, seconds) },
+                            shape = RoundedCornerShape(50),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            DefaultsRow("Speak the time before ringing", speakTime) { DefaultsStore.setSpeakTime(context, it) }
+            DefaultsRow("Speak the weather before ringing", speakWeather) { DefaultsStore.setSpeakWeather(context, it) }
+            DefaultsRow("Speak the alarm label before ringing", speakLabel) { DefaultsStore.setSpeakLabel(context, it) }
+            DefaultsRow("Extra-loud burst after 30s", loudBurst) { DefaultsStore.setLoudBurst(context, it) }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Samples",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Preview each effect with the built-in chime.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SampleButton(Icons.Rounded.VolumeUp, "Gentle", onClick = { playSample("gentle") }, modifier = Modifier.weight(1f))
+                SampleButton(Icons.Rounded.Campaign, "Loud", onClick = { playSample("loud") }, modifier = Modifier.weight(1f))
+                SampleButton(Icons.Rounded.Tune, "Default", onClick = { playSample("defaults") }, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { playSample("tts") },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("Speak sample", fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                text = "Spoken weather also needs the location permission (Setup → Permissions).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DefaultsRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SampleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** A palette card: mini phone preview drawn with the palette's own gradients. */
