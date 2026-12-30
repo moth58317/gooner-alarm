@@ -11,6 +11,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import com.gooner.alarm.R
+import com.gooner.alarm.util.BuiltInTones
 import java.io.File
 
 /**
@@ -22,7 +23,7 @@ class AlarmPlayer(context: Context) {
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
 
-    fun start(soundPath: String?, volumePercent: Int, vibrate: Boolean) {
+    fun start(soundPath: String?, volumePercent: Int, vibrate: Boolean, vibratePattern: Int = 0) {
         stop()
         val gain = volumePercent.coerceIn(0, 100) / 100f
         val mp = runCatching { createPlayer(soundPath, gain) }
@@ -45,7 +46,7 @@ class AlarmPlayer(context: Context) {
         } else {
             Log.e(TAG, "No playable alarm sound available")
         }
-        if (vibrate) startVibrator()
+        if (vibrate) startVibrator(vibratePattern)
     }
 
     /** Changes playback gain on the live player (gentle ramp / loud burst). */
@@ -75,11 +76,26 @@ class AlarmPlayer(context: Context) {
         try {
             mp.setAudioAttributes(attributes)
             mp.setWakeMode(appContext, PowerManager.PARTIAL_WAKE_LOCK)
-            if (!soundPath.isNullOrBlank() && File(soundPath).exists()) {
-                mp.setDataSource(soundPath)
-            } else {
-                val uri = Uri.parse("android.resource://${appContext.packageName}/${R.raw.default_alarm}")
-                mp.setDataSource(appContext, uri)
+            // Sources: null/blank = bundled default, "raw:<name>" = a built-in
+            // tone, "content://" = a device ringtone, anything else = a copied
+            // custom file. Genuine failures fall back to the default in start().
+            when {
+                soundPath.isNullOrBlank() -> {
+                    val uri = Uri.parse("android.resource://${appContext.packageName}/${R.raw.default_alarm}")
+                    mp.setDataSource(appContext, uri)
+                }
+                soundPath.startsWith("raw:") -> {
+                    val id = BuiltInTones.resId(appContext, soundPath.substringAfter("raw:"))
+                    if (id == 0) throw IllegalStateException("Built-in tone missing")
+                    mp.setDataSource(appContext, Uri.parse("android.resource://${appContext.packageName}/$id"))
+                }
+                soundPath.startsWith("content://") -> {
+                    mp.setDataSource(appContext, Uri.parse(soundPath))
+                }
+                else -> {
+                    if (!File(soundPath).exists()) throw IllegalStateException("Sound file missing")
+                    mp.setDataSource(soundPath)
+                }
             }
             mp.isLooping = true
             mp.setVolume(gain, gain)
@@ -91,16 +107,22 @@ class AlarmPlayer(context: Context) {
         }
     }
 
-    private fun startVibrator() {
+    private fun startVibrator(patternIndex: Int) {
         val device = getVibrator() ?: return
         if (!device.hasVibrator()) return
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
-        val pattern = longArrayOf(0L, 700L, 350L, 700L, 350L, 1000L)
+        val waveform = when (patternIndex.coerceIn(0, 4)) {
+            1 -> longArrayOf(0L, 400L, 400L, 400L, 400L, 400L, 400L, 400L)   // steady pulse
+            2 -> longArrayOf(0L, 200L, 150L, 200L, 150L, 200L, 800L)          // heartbeat
+            3 -> longArrayOf(0L, 900L, 250L, 900L, 250L, 900L, 250L, 900L)    // long buzz
+            4 -> longArrayOf(0L, 100L, 100L, 100L, 100L, 100L, 100L, 100L, 100L, 100L, 1000L) // rapid tap
+            else -> longArrayOf(0L, 700L, 350L, 700L, 350L, 1000L)            // classic
+        }
         runCatching {
-            device.vibrate(VibrationEffect.createWaveform(pattern, 0), attributes)
+            device.vibrate(VibrationEffect.createWaveform(waveform, 0), attributes)
             vibrator = device
         }.onFailure { Log.w(TAG, "Vibration unavailable", it) }
     }

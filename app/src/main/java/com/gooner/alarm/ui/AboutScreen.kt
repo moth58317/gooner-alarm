@@ -46,15 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gooner.alarm.BuildConfig
-import kotlinx.coroutines.Dispatchers
+import com.gooner.alarm.util.UpdateChecker
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-
-private const val REPO_URL = "https://github.com/moth58317/gooner-alarm"
-private const val RELEASES_API = "https://api.github.com/repos/moth58317/gooner-alarm/releases/latest"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,14 +63,13 @@ fun AboutScreen(onBack: () -> Unit) {
         checking = true
         status = null
         scope.launch {
-            val result = runCatching { fetchLatestTag() }
+            val result = runCatching { UpdateChecker.fetchLatest() }
             status = result.fold(
-                onSuccess = { tag ->
-                    val latest = tag.removePrefix("v").trim()
+                onSuccess = { release ->
                     when {
-                        latest.isEmpty() -> "Could not read the latest release. Try again later."
-                        isNewer(latest, BuildConfig.VERSION_NAME) ->
-                            "Version $latest is available on GitHub."
+                        release == null -> "Could not read the latest release. Try again later."
+                        UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME) ->
+                            "Version ${release.version} is available on GitHub."
                         else -> "You're on the latest version (${BuildConfig.VERSION_NAME})."
                     }
                 },
@@ -154,11 +146,11 @@ fun AboutScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = REPO_URL,
+                        text = UpdateChecker.REPO_URL,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { uriHandler.openUri(REPO_URL) }
+                        modifier = Modifier.clickable { uriHandler.openUri(UpdateChecker.REPO_URL) }
                     )
                 }
             }
@@ -217,30 +209,4 @@ fun AboutScreen(onBack: () -> Unit) {
     }
 }
 
-private fun isNewer(latest: String, current: String): Boolean {
-    val l = latest.split('.').mapNotNull { it.trim().toIntOrNull() }
-    val c = current.split('.').mapNotNull { it.trim().toIntOrNull() }
-    val n = maxOf(l.size, c.size)
-    for (i in 0 until n) {
-        val lv = l.getOrElse(i) { 0 }
-        val cv = c.getOrElse(i) { 0 }
-        if (lv != cv) return lv > cv
-    }
-    return false
-}
 
-private suspend fun fetchLatestTag(): String = withContext(Dispatchers.IO) {
-    val connection = URL(RELEASES_API).openConnection() as HttpURLConnection
-    try {
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 15_000
-        connection.requestMethod = "GET"
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.inputStream.use { stream ->
-            val json = JSONObject(stream.bufferedReader().readText())
-            json.optString("tag_name")
-        }
-    } finally {
-        connection.disconnect()
-    }
-}

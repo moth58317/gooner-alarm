@@ -7,6 +7,7 @@ import android.content.Intent
 import android.util.Log
 import com.gooner.alarm.MainActivity
 import com.gooner.alarm.data.AlarmDao
+import com.gooner.alarm.widget.NextAlarmWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,7 @@ class AlarmScheduler(
             }
             prefs.edit().remove(KEY_NEXT_WAKE).apply()
             _nextTriggerAt.value = null
+            refreshWidgets()
             return@withLock null
         }
 
@@ -88,15 +90,30 @@ class AlarmScheduler(
 
         prefs.edit().putLong(KEY_NEXT_WAKE, triggerAt).apply()
         _nextTriggerAt.value = triggerAt
+        refreshWidgets()
         triggerAt
     }
 
     fun lastPersistedWake(): Long? = prefs.getLong(KEY_NEXT_WAKE, -1L).takeIf { it > 0L }
 
+    /** Tells the home-screen widget to repaint after any alarm change. */
+    private fun refreshWidgets() {
+        val pi = PendingIntent.getBroadcast(
+            appContext,
+            WIDGET_REFRESH_REQUEST_CODE,
+            Intent(appContext, NextAlarmWidgetProvider::class.java)
+                .setAction(NextAlarmWidgetProvider.ACTION_REFRESH),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        runCatching { pi.send() }
+            .onFailure { Log.w(TAG, "Widget refresh broadcast failed", it) }
+    }
+
     companion object {
         private const val TAG = "AlarmScheduler"
         const val WAKE_REQUEST_CODE = 4101
         const val SHOW_REQUEST_CODE = 4102
+        const val WIDGET_REFRESH_REQUEST_CODE = 4103
         const val KEY_NEXT_WAKE = "next_wake_at"
         const val EXTRA_SCHEDULED_FOR = "scheduled_for"
 

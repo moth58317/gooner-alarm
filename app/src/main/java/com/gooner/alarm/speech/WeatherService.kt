@@ -134,6 +134,13 @@ class WeatherService(context: Context) {
             }.getOrNull()
         }
 
+    /**
+     * The device's current or most recent position, or null when permission,
+     * providers or network are unavailable. Never throws. Used by the settings
+     * "Use my location" pin and the spoken-weather fallback.
+     */
+    suspend fun deviceLocation(): Location? = latestLocation()
+
     /** Last known location first, then a short one-shot request as fallback. */
     private suspend fun latestLocation(): Location? {
         val manager = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null

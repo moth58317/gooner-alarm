@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:background="@drawable/widget_card_bg"
+    android:padding="16dp"
+    android:gravity="center_vertical">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="NEXT ALARM"
+            android:textSize="10sp"
+            android:textColor="#C4B5FD"
+            android:letterSpacing="0.12"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/widget_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="—"
+            android:textSize="30sp"
+            android:textColor="#FFFFFF"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/widget_sub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="No alarm set"
+            android:textSize="11sp"
+            android:textColor="#A79FC0"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/widget_toggle"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:src="@drawable/ic_widget_power"
+        android:background="@android:color/transparent"
+        android:scaleType="centerInside"
+        android:contentDescription="Turn the next alarm on or off" />
+</LinearLayout>

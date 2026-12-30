@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -412,6 +413,13 @@ private fun RingInfoCard(ring: ActiveRing, is24Hour: Boolean) {
                     text = qrLabel,
                     highlighted = ring.qrMode != QrMode.OFF
                 )
+                if (ring.shakeDismiss && ring.qrMode == QrMode.OFF) {
+                    InfoChip(
+                        icon = Icons.Rounded.Vibration,
+                        text = "Shake to dismiss",
+                        highlighted = true
+                    )
+                }
                 InfoChip(
                     icon = Icons.Rounded.VolumeUp,
                     text = "Volume ${ring.volume}%"

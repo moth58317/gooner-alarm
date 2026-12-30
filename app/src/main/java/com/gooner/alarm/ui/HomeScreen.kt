@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
@@ -83,6 +84,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val next by viewModel.nextAlarm.collectAsStateWithLifecycle()
+    val wakeStats by viewModel.wakeStats.collectAsStateWithLifecycle()
     val is24Hour = remember(ThemeStore.force12Hour.value) { TimeFormat.is24Hour(context) }
     var query by rememberSaveable { mutableStateOf("") }
     var qrAlarm by remember { mutableStateOf<Alarm?>(null) }
@@ -151,6 +153,12 @@ fun HomeScreen(
             if (!permissionStatus.criticalOk) {
                 item(key = "setup_banner") {
                     SetupBanner(onClick = onOpenPermissions)
+                }
+            }
+
+            if (wakeStats.total > 0) {
+                item(key = "wake_stats") {
+                    WakeStatsCard(stats = wakeStats)
                 }
             }
 
@@ -459,6 +467,54 @@ private fun HeroCard(next: NextAlarmInfo?, now: Long, is24Hour: Boolean) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WakeStatsCard(stats: WakeStats) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Wake stats",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = buildString {
+                    if (stats.streakDays > 0) {
+                        append("${stats.streakDays}-day clean streak")
+                    } else {
+                        append("No streak yet")
+                    }
+                    append(" · ")
+                    append("${stats.cleanThisWeek} clean ${if (stats.cleanThisWeek == 1) "wake" else "wakes"} this week")
+                    if (stats.snoozesThisWeek > 0) {
+                        append(" · ")
+                        append("${stats.snoozesThisWeek} ${if (stats.snoozesThisWeek == 1) "snooze" else "snoozes"}")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
         }
     }
 }

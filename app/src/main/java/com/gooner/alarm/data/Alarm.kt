@@ -30,6 +30,10 @@ data class Alarm(
     val soundName: String? = null,
     val volume: Int = 80,
     val vibrate: Boolean = true,
+    /** Vibration pattern while ringing (0 = classic, 1..4 = named patterns). */
+    val vibratePattern: Int = 0,
+    /** Dismiss by shaking the phone on the ringing screen. */
+    val shakeDismiss: Boolean = false,
     val snoozeMinutes: Int = 5,
     val qrMode: QrMode = QrMode.OFF,
     val qrToken: String = UUID.randomUUID().toString(),

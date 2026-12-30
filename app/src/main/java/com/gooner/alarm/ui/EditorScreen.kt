@@ -105,6 +105,8 @@ import kotlin.math.roundToInt
 private const val DEFAULT_SOUND_NAME = "Sunrise chime"
 private val INTERVAL_PRESETS = listOf(1, 2, 5, 10, 15, 30, 60)
 private val SNOOZE_PRESETS = listOf(5, 10, 15, 30)
+/** Shared with Settings' alarm defaults (same package). */
+internal val VIBRATE_PATTERNS = listOf("Classic", "Steady", "Heartbeat", "Long buzz", "Rapid tap")
 
 private enum class TimeTarget { START, END }
 
@@ -122,6 +124,8 @@ private data class EditorForm(
     val pendingSoundName: String? = null,
     val volume: Int = 80,
     val vibrate: Boolean = true,
+    val vibratePattern: Int = 0,
+    val shakeDismiss: Boolean = false,
     val snoozeMinutes: Int = 5,
     val useDefaults: Boolean = false,
     val gentleWake: Boolean = false,
@@ -147,6 +151,8 @@ private fun Alarm.toForm() = EditorForm(
     soundName = soundName,
     volume = volume,
     vibrate = vibrate,
+    vibratePattern = vibratePattern,
+    shakeDismiss = shakeDismiss,
     snoozeMinutes = snoozeMinutes,
     useDefaults = useDefaults,
     gentleWake = gentleWake,
@@ -173,6 +179,8 @@ private fun EditorForm.toDraft(original: Alarm?): Alarm = Alarm(
     soundName = soundName,
     volume = volume,
     vibrate = vibrate,
+    vibratePattern = vibratePattern,
+    shakeDismiss = shakeDismiss,
     snoozeMinutes = snoozeMinutes,
     useDefaults = useDefaults,
     gentleWake = gentleWake,
@@ -208,6 +216,7 @@ fun EditorScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var activeSample by remember { mutableStateOf<String?>(null) }
+    var showSoundMenu by remember { mutableStateOf(false) }
 
     val app = remember(context) { context.applicationContext as AlarmApp }
     DisposableEffect(app) {
@@ -509,7 +518,14 @@ fun EditorScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showSoundMenu = true }
+                            .padding(vertical = 6.dp)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -543,39 +559,33 @@ fun EditorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = { soundPicker.launch(arrayOf("audio/*")) },
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text("Choose audio file")
-                        }
-                        if (currentForm.pendingSoundUri != null || currentForm.soundPath != null) {
-                            TextButton(
-                                onClick = {
-                                    form = currentForm.copy(
-                                        soundPath = null,
-                                        soundName = null,
-                                        pendingSoundUri = null,
-                                        pendingSoundName = null
-                                    )
-                                }
-                            ) {
-                                Text("Use default")
-                            }
-                        }
-                    }
-                    if (currentForm.pendingSoundUri != null || currentForm.soundPath != null) {
                         Text(
-                            text = "Your file is copied into the app when you save, so it keeps working after a reboot.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "›",
+                            style = MaterialTheme.typography.titleLarge,
                             color = colors.onSurfaceVariant
                         )
+                    }
+
+                    if (currentForm.pendingSoundUri != null || currentForm.soundPath != null) {
+                        TextButton(
+                            onClick = {
+                                form = currentForm.copy(
+                                    soundPath = null,
+                                    soundName = null,
+                                    pendingSoundUri = null,
+                                    pendingSoundName = null
+                                )
+                            }
+                        ) {
+                            Text("Use default")
+                        }
+                        if (currentForm.pendingSoundUri != null) {
+                            Text(
+                                text = "Your file is copied into the app when you save, so it keeps working after a reboot.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
                     }
 
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
@@ -637,6 +647,28 @@ fun EditorScreen(
                         )
                     }
 
+                    if (currentForm.vibrate) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "Vibration pattern",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                VIBRATE_PATTERNS.forEachIndexed { index, name ->
+                                    FilterChip(
+                                        selected = currentForm.vibratePattern == index,
+                                        onClick = { form = currentForm.copy(vibratePattern = index) },
+                                        label = { Text(name) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -650,6 +682,30 @@ fun EditorScreen(
                                 )
                             }
                         }
+                    }
+
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Vibration,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Shake to dismiss", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Shake the phone to dismiss while ringing. Works when QR dismissal is off.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = currentForm.shakeDismiss,
+                            onCheckedChange = { form = currentForm.copy(shakeDismiss = it) }
+                        )
                     }
 
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
@@ -671,18 +727,15 @@ fun EditorScreen(
 
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
 
-                    Text("Gentle wake-up", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Start at a whisper-quiet 15% and ramp up smoothly instead of blasting.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Enable ramp",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Gentle wake-up", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Start at a whisper-quiet 15% and ramp up smoothly instead of blasting.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
                         Switch(
                             checked = currentForm.gentleWake,
                             onCheckedChange = { form = currentForm.copy(gentleWake = it) }
@@ -920,6 +973,23 @@ fun EditorScreen(
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("Keep") }
             }
+        )
+    }
+
+    if (showSoundMenu) {
+        SoundMenuSheet(
+            currentSource = currentForm.soundPath,
+            onDismiss = { showSoundMenu = false },
+            onPick = { source, name ->
+                showSoundMenu = false
+                form = currentForm.copy(
+                    soundPath = source,
+                    soundName = name,
+                    pendingSoundUri = null,
+                    pendingSoundName = null
+                )
+            },
+            onPickCustomFile = { soundPicker.launch(arrayOf("audio/*")) }
         )
     }
 }

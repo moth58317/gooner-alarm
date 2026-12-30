@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,20 +22,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -53,6 +60,11 @@ import com.gooner.alarm.ui.theme.AlarmTheme
 import com.gooner.alarm.ui.theme.ThemeStore
 import com.gooner.alarm.ui.theme.ThemeMode
 import com.gooner.alarm.ui.theme.WallpaperStore
+import com.gooner.alarm.util.LatestRelease
+import com.gooner.alarm.util.PermissionReminder
+import com.gooner.alarm.util.PermissionUtils
+import com.gooner.alarm.util.UpdateChecker
+import kotlinx.coroutines.launch
 
 /** Debug-launch arguments for screenshots and end-to-end checks via adb. Stripped after use. */
 data class DebugLaunch(
@@ -65,7 +77,7 @@ data class DebugLaunch(
         private val KEYS = listOf(
             "seed_demo", "seed_many", "debug_reset", "debug_start", "debug_label",
             "debug_sched", "debug_end", "debug_interval", "debug_days", "debug_qr",
-            "debug_snooze", "debug_volume", "debug_vibrate"
+            "debug_snooze", "debug_volume", "debug_vibrate", "debug_pattern", "debug_shake"
         )
 
         fun from(intent: Intent?): DebugLaunch? {
@@ -94,7 +106,9 @@ data class DebugLaunch(
                     },
                     snoozeMinutes = intent.getIntExtra("debug_snooze", 5),
                     volume = intent.getIntExtra("debug_volume", 85),
-                    vibrate = intent.getBooleanExtra("debug_vibrate", true)
+                    vibrate = intent.getBooleanExtra("debug_vibrate", true),
+                    vibratePattern = intent.getIntExtra("debug_pattern", 0).coerceIn(0, 4),
+                    shakeDismiss = intent.getBooleanExtra("debug_shake", false)
                 )
             } else {
                 null
@@ -144,6 +158,12 @@ private fun AlarmAppRoot(
 ) {
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var showFirstRun by remember { mutableStateOf(false) }
+    var showReminder by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<LatestRelease?>(null) }
 
     LaunchedEffect(Unit) {
         if (debugLaunch != null) {
@@ -153,6 +173,32 @@ private fun AlarmAppRoot(
                 many = debugLaunch.many,
                 spec = debugLaunch.spec
             )
+        } else {
+            // Opening popups: the once-ever first-run explainer, then an at-most
+            // once-per-day reminder while required permissions are missing.
+            if (PermissionReminder.isFirstRun(context)) {
+                showFirstRun = true
+                PermissionReminder.markFirstRunDone(context)
+            } else if (!PermissionUtils.read(context).criticalOk &&
+                PermissionReminder.shouldShowReminder(context)
+            ) {
+                showReminder = true
+                PermissionReminder.markReminderShown(context)
+            }
+            // Automatic update check: at most once per day, silent on failure,
+            // and never for a version the user skipped.
+            if (UpdateChecker.shouldCheckToday(context)) {
+                UpdateChecker.markCheckedToday(context)
+                scope.launch {
+                    val latest = UpdateChecker.fetchLatest()
+                    if (latest != null &&
+                        UpdateChecker.isNewer(latest.version, BuildConfig.VERSION_NAME) &&
+                        !UpdateChecker.isSkipped(context, latest.version)
+                    ) {
+                        updateInfo = latest
+                    }
+                }
+            }
         }
     }
 
@@ -211,6 +257,98 @@ private fun AlarmAppRoot(
                 tabBar = { BottomTaskbar(active = ROUTE_HOME, onTab = { route = it }) }
             )
         }
+    }
+
+    if (showFirstRun) {
+        AlertDialog(
+            onDismissRequest = { showFirstRun = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Welcome to Alarm") },
+            text = {
+                Text(
+                    "Alarms ring at the exact minute, even over the lock screen. " +
+                        "For that, Alarm needs notifications and full-screen alerts — grant them in Setup & permissions. " +
+                        "QR dismissal (camera), sleep tracking (microphone) and spoken weather (location) are optional."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showFirstRun = false; route = ROUTE_PERMISSIONS },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Set up now") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFirstRun = false }) { Text("Start using") }
+            }
+        )
+    }
+
+    if (showReminder) {
+        val status = PermissionUtils.read(context)
+        val missing = buildList {
+            if (!status.notifications) add("Notifications")
+            if (!status.exactAlarm) add("Exact alarms")
+            if (!status.fullScreen) add("Full-screen alerts")
+        }
+        AlertDialog(
+            onDismissRequest = { showReminder = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("A few things to check") },
+            text = {
+                Text(
+                    "Your alarms may ring late or silently until these are on: " +
+                        "${missing.joinToString(", ")}. Setup & permissions fixes them in a minute."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showReminder = false; route = ROUTE_PERMISSIONS },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Fix now") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReminder = false }) { Text("Later") }
+            }
+        )
+    }
+
+    updateInfo?.let { info ->
+        AlertDialog(
+            onDismissRequest = { updateInfo = null },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Version ${info.version} is available") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (info.notes.isNotBlank()) {
+                        Text(
+                            text = if (info.notes.length > 300) info.notes.take(300) + "…" else info.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "You're on ${BuildConfig.VERSION_NAME}. The update is on the GitHub releases page.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        updateInfo = null
+                        uriHandler.openUri(info.apkUrl ?: info.htmlUrl)
+                    },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Get it") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    UpdateChecker.skipVersion(context, info.version)
+                    updateInfo = null
+                }) { Text("Skip this version") }
+            }
+        )
     }
 }
 

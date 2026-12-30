@@ -69,15 +69,20 @@ object TimeFormat {
         }
     }
 
-    fun formatRelativeDay(epochMs: Long, nowMs: Long, is24Hour: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
+    /** Just the day word: Today / Tomorrow / Yesterday / "EEE, MMM d". */
+    fun formatRelativeDayWord(epochMs: Long, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val targetDate = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-        val day = when (targetDate) {
+        return when (targetDate) {
             today -> "Today"
             today.plusDays(1) -> "Tomorrow"
             today.minusDays(1) -> "Yesterday"
             else -> targetDate.format(DateTimeFormatter.ofPattern("EEE, MMM d", locale))
         }
+    }
+
+    fun formatRelativeDay(epochMs: Long, nowMs: Long, is24Hour: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
+        val day = formatRelativeDayWord(epochMs, nowMs, zone)
         return "$day, ${formatTime(epochMs, is24Hour, zone)}"
     }
 

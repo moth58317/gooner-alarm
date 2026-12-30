@@ -13,6 +13,7 @@ object DefaultsStore {
     private const val PREFS_NAME = "alarm_defaults"
     private const val KEY_VOLUME = "volume"
     private const val KEY_VIBRATE = "vibrate"
+    private const val KEY_VIBRATE_PATTERN = "vibrate_pattern"
     private const val KEY_SNOOZE = "snooze_minutes"
     private const val KEY_GENTLE = "gentle_wake"
     private const val KEY_GENTLE_SECONDS = "gentle_seconds"
@@ -23,6 +24,7 @@ object DefaultsStore {
 
     val volume = mutableStateOf(80)
     val vibrate = mutableStateOf(true)
+    val vibratePattern = mutableStateOf(0)
     val snoozeMinutes = mutableStateOf(5)
     val gentleWake = mutableStateOf(false)
     val gentleRampSeconds = mutableStateOf(30)
@@ -41,6 +43,7 @@ object DefaultsStore {
         prefs = shared
         volume.value = shared.getInt(KEY_VOLUME, 80).coerceIn(0, 100)
         vibrate.value = shared.getBoolean(KEY_VIBRATE, true)
+        vibratePattern.value = shared.getInt(KEY_VIBRATE_PATTERN, 0).coerceIn(0, 4)
         snoozeMinutes.value = shared.getInt(KEY_SNOOZE, 5).coerceIn(1, 60)
         gentleWake.value = shared.getBoolean(KEY_GENTLE, false)
         gentleRampSeconds.value = shared.getInt(KEY_GENTLE_SECONDS, 30).coerceIn(5, 1800)
@@ -58,6 +61,11 @@ object DefaultsStore {
     fun setVibrate(context: Context, value: Boolean) {
         vibrate.value = value
         prefs?.edit()?.putBoolean(KEY_VIBRATE, value)?.apply()
+    }
+
+    fun setVibratePattern(context: Context, value: Int) {
+        vibratePattern.value = value.coerceIn(0, 4)
+        prefs?.edit()?.putInt(KEY_VIBRATE_PATTERN, vibratePattern.value)?.apply()
     }
 
     fun setSnoozeMinutes(context: Context, value: Int) {
@@ -101,6 +109,7 @@ object DefaultsStore {
         return alarm.copy(
             volume = volume.value,
             vibrate = vibrate.value,
+            vibratePattern = vibratePattern.value,
             snoozeMinutes = snoozeMinutes.value,
             gentleWake = gentleWake.value,
             gentleRampSeconds = gentleRampSeconds.value,

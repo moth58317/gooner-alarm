@@ -7,10 +7,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Alarm::class, SleepSession::class], version = 3, exportSchema = false)
+@Database(entities = [Alarm::class, SleepSession::class, WakeEvent::class], version = 4, exportSchema = false)
 abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
     abstract fun sleepSessionDao(): SleepSessionDao
+    abstract fun wakeEventDao(): WakeEventDao
 
     companion object {
         @Volatile
@@ -45,13 +46,28 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 -> v4: vibration pattern + shake-to-dismiss on alarms, wake events table. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alarms ADD COLUMN vibratePattern INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN shakeDismiss INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE wake_events (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "alarmId INTEGER, " +
+                        "answeredAt INTEGER NOT NULL, " +
+                        "snoozed INTEGER NOT NULL DEFAULT 0)"
+                )
+            }
+        }
+
         fun get(context: Context): AlarmDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AlarmDatabase::class.java,
                     "alarm.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }

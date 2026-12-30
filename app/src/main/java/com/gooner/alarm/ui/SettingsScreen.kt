@@ -1,5 +1,6 @@
 package com.gooner.alarm.ui
 
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +11,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -509,7 +512,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.weight(1f))
                             Text(
-                                text = "${WallpaperStore.effectSpeed.value}×",
+                                text = String.format("%.1f×", WallpaperStore.effectSpeed.value),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -517,8 +520,8 @@ fun SettingsScreen(
                         Slider(
                             value = WallpaperStore.effectSpeed.value,
                             onValueChange = { WallpaperStore.setEffectSpeed(context, it) },
-                            valueRange = 0.5f..2f,
-                            steps = 2,
+                            valueRange = 0.25f..3f,
+                            steps = 0,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -782,6 +785,7 @@ private fun SectionLabel(text: String) {
 }
 
 /** Default alarm settings; samples preview the chime effects and the spoken reminders. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope) {
     val volume = DefaultsStore.volume.value
@@ -845,7 +849,7 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                     samplePlayer.stop()
                 }
                 "defaults" -> {
-                    samplePlayer.start(null, target, DefaultsStore.vibrate.value)
+                    samplePlayer.start(null, target, DefaultsStore.vibrate.value, DefaultsStore.vibratePattern.value)
                     delay(4000)
                     samplePlayer.stop()
                 }
@@ -871,6 +875,36 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
                 steps = 19
             )
             DefaultsRow("Vibrate", vibrate, { DefaultsStore.setVibrate(context, it) })
+            if (vibrate) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Vibration pattern",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        VIBRATE_PATTERNS.forEachIndexed { index, name ->
+                            FilterChip(
+                                selected = DefaultsStore.vibratePattern.value == index,
+                                onClick = { DefaultsStore.setVibratePattern(context, index) },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                label = { Text(name, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(vertical = 4.dp)
@@ -986,35 +1020,119 @@ private fun AlarmDefaultsCard(context: android.content.Context, scope: kotlinx.c
 @Composable
 private fun WeatherCityRow(context: android.content.Context) {
     var showDialog by remember { mutableStateOf(false) }
+    var showLocationRationale by remember { mutableStateOf(false) }
+    var locationError by remember { mutableStateOf<String?>(null) }
     val city = WeatherStore.city.value
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 4.dp)
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "Weather city",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (city != null) "Using $city"
-                else "Using your device location (permission optional)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        OutlinedButton(onClick = { showDialog = true }, shape = RoundedCornerShape(50)) {
-            Text(if (city != null) "Change" else "Choose city")
-        }
-        if (city != null) {
-            TextButton(onClick = { WeatherStore.clearCity(context) }) {
-                Text("Use location")
+
+    val scope = rememberCoroutineScope()
+    val weather = remember(context) { (context.applicationContext as AlarmApp).container.weather }
+    var pinning by remember { mutableStateOf(false) }
+
+    fun locationPermissionGranted(): Boolean = weather.hasLocationPermission()
+
+    // Pins the current device position as the weather city once, so spoken
+    // weather keeps working afterwards without any ongoing location use.
+    // Reuses the weather service's location logic: last-known fix first, then
+    // a short one-shot request, with an honest message when neither lands.
+    fun pinMyLocation() {
+        scope.launch {
+            pinning = true
+            val loc = weather.deviceLocation()
+            pinning = false
+            if (loc != null) {
+                locationError = null
+                WeatherStore.setCity(context, "My location", loc.latitude, loc.longitude)
+            } else {
+                locationError = "Couldn't get a recent location — open Maps once to refresh it, or pick a city instead."
             }
+        }
+    }
+
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) {
+            pinMyLocation()
+        } else {
+            locationError = "Location permission was declined — spoken weather stays optional."
+        }
+    }
+
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Weather city",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (city != null) "Using $city"
+                    else "Using your device location (permission optional)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            OutlinedButton(onClick = { showDialog = true }, shape = RoundedCornerShape(50)) {
+                Text(if (city != null) "Change" else "Choose city")
+            }
+            if (city != null) {
+                TextButton(onClick = { WeatherStore.clearCity(context) }) {
+                    Text("Use location")
+                }
+            } else {
+                TextButton(onClick = {
+                    // Already granted: pin straight away. Otherwise explain first.
+                    if (locationPermissionGranted()) pinMyLocation() else showLocationRationale = true
+                }) {
+                    Text("Use my location")
+                }
+            }
+        }
+        if (pinning) {
+            Text(
+                text = "Finding your location…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        locationError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
     if (showDialog) {
         CityPickerDialog(onDismiss = { showDialog = false })
+    }
+    if (showLocationRationale) {
+        AlertDialog(
+            onDismissRequest = { showLocationRationale = false },
+            title = { Text("Use my location") },
+            text = {
+                Text(
+                    "Alarm needs your approximate position once, to pin the weather coordinates " +
+                        "for spoken reminders. After that, location is never used again. " +
+                        "Coarse location is enough."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationRationale = false
+                        locationLauncher.launch(
+                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        )
+                    },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Allow") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationRationale = false }) { Text("Not now") }
+            }
+        )
     }
 }
 

@@ -16,6 +16,7 @@ import com.gooner.alarm.AppContainer
 import com.gooner.alarm.R
 import com.gooner.alarm.data.Alarm
 import com.gooner.alarm.data.QrMode
+import com.gooner.alarm.data.WakeEvent
 import com.gooner.alarm.qr.QrDismiss
 import com.gooner.alarm.schedule.ScheduleCalculator
 import com.gooner.alarm.util.TimeFormat
@@ -164,6 +165,7 @@ class RingService : Service() {
         val now = System.currentTimeMillis()
         stopPlayback()
         active = null
+        recordWakeEvent(current.alarmId, now, snoozed = true)
         runCatching {
             container.repository.setSnooze(current.alarmId, now + current.snoozeMinutes * 60_000L)
             container.scheduler.scheduleNext(now)
@@ -189,6 +191,7 @@ class RingService : Service() {
         val now = System.currentTimeMillis()
         stopPlayback()
         active = null
+        recordWakeEvent(current.alarmId, now, snoozed = false)
         runCatching { container.scheduler.scheduleNext(now) }
             .onFailure { Log.e(TAG, "Could not schedule next alarm after dismiss", it) }
 
@@ -210,7 +213,7 @@ class RingService : Service() {
         RingController.setQueuedCount(queue.size)
         ensureForeground(buildRingingNotification(next))
         speakReminders(next)
-        player.start(next.soundPath, next.volume, next.vibrate)
+        player.start(next.soundPath, next.volume, next.vibrate, next.vibratePattern)
         applyRingEffects(next)
         acquireWakeLock()
         launchRingActivity()
@@ -267,6 +270,12 @@ class RingService : Service() {
                 player.setVolumePercent(100)
             }
         }
+    }
+
+    /** Logs how the user answered a ring, powering the wake-stats streak. */
+    private suspend fun recordWakeEvent(alarmId: Long, at: Long, snoozed: Boolean) {
+        runCatching { container.database.wakeEventDao().insert(WakeEvent(alarmId = alarmId, answeredAt = at, snoozed = snoozed)) }
+            .onFailure { Log.w(TAG, "Could not record wake event", it) }
     }
 
     private fun stopPlayback() {

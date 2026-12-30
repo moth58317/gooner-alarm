@@ -54,7 +54,7 @@ object WallpaperStore {
         blur.value = shared.getFloat(KEY_BLUR, 0f)
         brightness.value = shared.getFloat(KEY_BRIGHTNESS, 1f).coerceIn(0.05f, 1f)
         effect.value = BackgroundEffect.fromName(shared.getString(KEY_EFFECT, "") ?: "")
-        effectSpeed.value = shared.getFloat(KEY_EFFECT_SPEED, 1f).coerceIn(0.5f, 2f)
+        effectSpeed.value = shared.getFloat(KEY_EFFECT_SPEED, 1f).coerceIn(0.25f, 3f)
         // Crop migration: v1 builds stored two 0..0.5 fractions ("cut from
         // top"/"cut from bottom"); translate them into the new rectangle.
         if (shared.contains(KEY_CROP_LEFT)) {
@@ -98,7 +98,7 @@ object WallpaperStore {
     }
 
     fun setEffectSpeed(context: Context, value: Float) {
-        val coerced = value.coerceIn(0.5f, 2f)
+        val coerced = value.coerceIn(0.25f, 3f)
         effectSpeed.value = coerced
         prefs?.edit()?.putFloat(KEY_EFFECT_SPEED, coerced)?.apply()
     }

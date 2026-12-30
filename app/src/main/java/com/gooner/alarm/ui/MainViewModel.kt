@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.gooner.alarm.AlarmApp
 import com.gooner.alarm.data.Alarm
 import com.gooner.alarm.data.ScheduleType
+import com.gooner.alarm.data.WakeEvent
 import com.gooner.alarm.schedule.ScheduleCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -14,12 +15,21 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 data class NextAlarmInfo(val alarm: Alarm, val ringAt: Long)
+
+/** Rollup of wake events for the home-screen stats card. */
+data class WakeStats(
+    val total: Int,
+    val cleanThisWeek: Int,
+    val snoozesThisWeek: Int,
+    val streakDays: Int
+)
 
 /** Debug-only description of an alarm used to drive end-to-end checks from adb. */
 data class DebugAlarmSpec(
@@ -32,7 +42,9 @@ data class DebugAlarmSpec(
     val qrMode: com.gooner.alarm.data.QrMode = com.gooner.alarm.data.QrMode.OFF,
     val snoozeMinutes: Int = 5,
     val volume: Int = 85,
-    val vibrate: Boolean = true
+    val vibrate: Boolean = true,
+    val vibratePattern: Int = 0,
+    val shakeDismiss: Boolean = false
 )
 
 sealed interface SaveOutcome {
@@ -48,6 +60,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
     )
+
+    val wakeStats: StateFlow<WakeStats> = container.database.wakeEventDao().observeAll()
+        .map { events -> computeWakeStats(events, System.currentTimeMillis()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = WakeStats(0, 0, 0, 0)
+        )
 
     private val ticker = flow {
         while (true) {
@@ -225,7 +245,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             qrMode = spec.qrMode,
                             snoozeMinutes = spec.snoozeMinutes,
                             volume = spec.volume,
-                            vibrate = spec.vibrate
+                            vibrate = spec.vibrate,
+                            vibratePattern = spec.vibratePattern,
+                            shakeDismiss = spec.shakeDismiss
                         ),
                         null
                     )
@@ -247,5 +269,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             startMinute = start,
             enabled = true
         )
+    }
+
+    private fun computeWakeStats(events: List<WakeEvent>, now: Long): WakeStats {
+        val weekAgo = now - 7L * 24 * 60 * 60 * 1000
+        val cleanThisWeek = events.count { !it.snoozed && it.answeredAt >= weekAgo }
+        val snoozesThisWeek = events.count { it.snoozed && it.answeredAt >= weekAgo }
+        val zone = java.time.ZoneId.systemDefault()
+        val cleanDays = events.filter { !it.snoozed }
+            .map { java.time.Instant.ofEpochMilli(it.answeredAt).atZone(zone).toLocalDate() }
+            .toSet()
+        // Streak of consecutive days with at least one clean dismissal, counted
+        // from today (or yesterday when today hasn't happened yet).
+        var day = java.time.LocalDate.now(zone)
+        if (day !in cleanDays) day = day.minusDays(1)
+        var streak = 0
+        while (day in cleanDays) {
+            streak++
+            day = day.minusDays(1)
+        }
+        return WakeStats(events.size, cleanThisWeek, snoozesThisWeek, streak)
     }
 }
