@@ -161,7 +161,7 @@ Key UI screens were **re-taken in the dark violet theme** (marked ◆):
 - ◆ `12_ring_qr_generated.png` — ring screen in My-code QR mode
 - ◆ `13b_scanner_camera_ready.png` — QR scanner camera UI
 - ◆ `20_editor_generated_qr_top.png`, ◆ `21_my_code_dialog.png` — editor + generated QR dialog
-- ◆ `22_home_1000_alarms.png` — stress-test home with a large alarm set
+- ◆ `22_home_many_alarms.png` — stress-test home with a large alarm set
 - ◆ `23_search_filtered.png` — search filter screenshot
 - ◆ `27_permissions_screen.png` — setup & permissions, all granted
 
